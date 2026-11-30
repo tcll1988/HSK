@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>汉字扭蛋机 · Hanzi Gacha</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@400;700;900&family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--pink:#ff6b8b;--red:#f2545b;--yellow:#ffd23f;--ink:#3d2c4e;
+  --t1:#e03131;--t2:#f08c00;--t3:#2f9e44;--t4:#1c7ed6;--t5:#868e96;
+  --hz:'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Fredoka','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif;color:var(--ink);min-height:100vh;overflow-x:hidden;
+  background:radial-gradient(circle at 8% 12%,#ffd6e0 0 120px,transparent 121px),
+  radial-gradient(circle at 92% 30%,#d0ebff 0 160px,transparent 161px),
+  radial-gradient(circle at 18% 92%,#fff3bf 0 140px,transparent 141px),
+  linear-gradient(160deg,#fff1e6,#e8f4ff);background-attachment:fixed}
+button{font-family:inherit;cursor:pointer;border:none;color:inherit}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;max-width:1000px;margin:0 auto}
+.logo{font-family:'ZCOOL KuaiLe',var(--hz);font-size:30px;color:var(--red);text-shadow:2px 2px 0 #fff,4px 4px 0 rgba(0,0,0,.08);line-height:1}
+.logo small{display:block;font-family:'Fredoka';font-size:13px;color:#a05;letter-spacing:2px;text-shadow:none;opacity:.7;margin-top:4px}
+.hud{display:flex;gap:10px;align-items:center}
+.coins{background:#fff;border-radius:999px;padding:6px 16px 6px 12px;font-weight:700;font-size:20px;box-shadow:0 4px 0 #f3c623,0 6px 12px rgba(0,0,0,.08)}
+.coins.bump{animation:bump .4s}
+@keyframes bump{50%{transform:scale(1.25)}}
+.icon-btn{background:#fff;width:42px;height:42px;border-radius:50%;font-size:20px;box-shadow:0 4px 0 #e5d7ef}
+nav{display:flex;justify-content:center;gap:8px;margin:4px auto 14px;padding:0 12px}
+nav button{background:#fff;padding:8px 18px;border-radius:16px;font-size:16px;font-weight:700;box-shadow:0 4px 0 #e5d7ef;transition:.15s}
+nav button span{display:block;font-size:11px;font-weight:400;opacity:.75}
+nav button.active{background:var(--pink);color:#fff;box-shadow:0 4px 0 #c94a68;transform:translateY(-2px)}
+main{max-width:1000px;margin:0 auto;padding:0 16px 40px}
+section{display:none}
+section.active{display:block;animation:fadeIn .3s}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}}
+
+/* ===== 扭蛋机 ===== */
+.gacha-wrap{display:flex;gap:36px;justify-content:center;align-items:center;flex-wrap:wrap}
+.machine{position:relative;width:300px;user-select:none}
+.lid{width:120px;height:34px;margin:0 auto -14px;background:linear-gradient(#ff8fa3,var(--red));border-radius:60px 60px 10px 10px;position:relative;z-index:3;box-shadow:inset 0 -4px 0 rgba(0,0,0,.12)}
+.lid::before{content:'';position:absolute;width:26px;height:26px;border-radius:50%;background:var(--yellow);top:-16px;left:47px;box-shadow:inset -3px -3px 0 rgba(0,0,0,.12)}
+.dome{width:280px;height:280px;margin:0 auto;border-radius:50%;position:relative;overflow:hidden;z-index:2;
+  background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.4),rgba(190,225,255,.6));
+  border:8px solid rgba(255,255,255,.95);box-shadow:0 0 0 4px rgba(242,84,91,.25),inset 0 -20px 40px rgba(80,140,200,.25)}
+.glare{position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:5;
+  background:radial-gradient(ellipse 60px 34px at 30% 22%,rgba(255,255,255,.9),transparent 70%),radial-gradient(ellipse 14px 10px at 70% 18%,rgba(255,255,255,.8),transparent 70%)}
+.cap{position:absolute;width:54px;height:54px;border-radius:50%;background:linear-gradient(var(--c) 0 50%,#fff 50%);
+  box-shadow:inset -5px -6px 10px rgba(0,0,0,.15),inset 5px 5px 8px rgba(255,255,255,.55),0 2px 4px rgba(0,0,0,.2);transform:rotate(var(--rot))}
+.shaking .cap{animation:jiggle .22s ease-in-out infinite alternate;animation-delay:var(--d)}
+@keyframes jiggle{from{transform:rotate(var(--rot))}to{transform:rotate(calc(var(--rot) + 30deg)) translate(var(--dx),var(--dy))}}
+.mbody{width:270px;height:230px;margin:-40px auto 0;position:relative;z-index:1;border-radius:30px 30px 20px 20px;
+  background:linear-gradient(160deg,#ff7b8a,var(--red) 60%,#d63d4a);box-shadow:inset 0 -10px 0 rgba(0,0,0,.12),0 12px 24px rgba(160,40,60,.25)}
+.knob{position:absolute;left:24px;top:84px;width:100px;height:100px;border-radius:50%;cursor:pointer;
+  background:radial-gradient(circle at 35% 30%,#fff3b0,var(--yellow) 55%,#f2b705);box-shadow:0 6px 0 #c99400,0 8px 14px rgba(0,0,0,.2)}
+.knob:active{transform:translateY(3px);box-shadow:0 3px 0 #c99400}
+.knob-bar{position:absolute;inset:0;transition:transform 1s cubic-bezier(.5,-.3,.4,1.3)}
+.knob-bar::before{content:'';position:absolute;left:10px;right:10px;top:40px;height:20px;border-radius:10px;background:#fff;box-shadow:inset 0 -3px 0 rgba(0,0,0,.1)}
+.knob-bar::after{content:'';position:absolute;left:40px;top:40px;width:20px;height:20px;border-radius:50%;background:var(--red)}
+.coin-slot{position:absolute;right:30px;top:58px;width:66px;height:40px;background:#fff;border-radius:12px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--red);flex-direction:column;gap:3px}
+.coin-slot::before{content:'';width:8px;height:20px;background:#4a2338;border-radius:4px;display:none}
+.coin-slot b{display:block;width:34px;height:6px;border-radius:3px;background:#4a2338}
+.chute{position:absolute;right:22px;bottom:22px;width:108px;height:96px;background:#4a2338;border-radius:20px 20px 48px 48px;overflow:hidden;
+  box-shadow:inset 0 10px 14px rgba(0,0,0,.55),0 0 0 6px rgba(255,255,255,.35)}
+.drop{position:absolute;left:24px;bottom:12px;width:60px;height:60px;border-radius:50%;opacity:0;pointer-events:none;
+  background:linear-gradient(var(--c) 0 50%,#fff 50%);box-shadow:inset -5px -6px 10px rgba(0,0,0,.15),inset 5px 5px 8px rgba(255,255,255,.55)}
+.drop.in{animation:dropIn .7s cubic-bezier(.3,1.4,.5,1) forwards;pointer-events:auto;cursor:pointer}
+.drop.ready{opacity:1;transform:rotate(260deg);animation:ready 1s ease-in-out infinite}
+@keyframes dropIn{0%{transform:translateY(-100px);opacity:1}60%{transform:translateY(0) rotate(200deg)}80%{transform:translateY(-12px) rotate(240deg)}100%{transform:translateY(0) rotate(260deg);opacity:1}}
+@keyframes ready{50%{transform:rotate(260deg) scale(1.1);filter:drop-shadow(0 0 10px #fff)}}
+.sticker{position:absolute;left:28px;bottom:14px;background:#fff;color:var(--red);font-family:'ZCOOL KuaiLe',var(--hz);font-size:18px;padding:2px 12px;border-radius:10px;transform:rotate(-6deg)}
+.base{width:290px;height:26px;margin:-8px auto 0;background:#c73a47;border-radius:0 0 18px 18px;position:relative}
+.base::before,.base::after{content:'';position:absolute;bottom:-10px;width:40px;height:12px;background:#9e2c38;border-radius:0 0 8px 8px;left:30px}
+.base::after{left:auto;right:30px}
+
+.panel{width:330px;max-width:100%;display:flex;flex-direction:column;gap:14px}
+.pull-btn{background:linear-gradient(#ffdf6b,#ffc21a);color:#6b3e00;font-size:24px;font-weight:700;padding:14px;border-radius:20px;box-shadow:0 6px 0 #d99a00,0 10px 20px rgba(0,0,0,.1);transition:transform .1s}
+.pull-btn small{display:block;font-size:13px;font-weight:400}
+.pull-btn:active{transform:translateY(4px);box-shadow:0 2px 0 #d99a00}
+.pull-btn.open{background:linear-gradient(#ff9fb3,var(--pink));color:#fff;box-shadow:0 6px 0 #c94a68;animation:bump 1s infinite}
+.pull-btn.poor{filter:grayscale(.6);opacity:.8}
+.box{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 4px 0 #eadff2}
+.box h3{font-size:15px;margin-bottom:8px;display:flex;justify-content:space-between}
+.box h3 small{font-weight:400;opacity:.6}
+.pity-bar{height:12px;background:#f1e8f7;border-radius:6px;overflow:hidden}
+.pity-bar i{display:block;height:100%;background:linear-gradient(90deg,#b197fc,#ffc93c);transition:width .4s}
+.rates{display:flex;gap:6px}
+.rate{flex:1;text-align:center;border-radius:10px;padding:5px 0;font-weight:700;color:#fff;font-size:13px;line-height:1.2}
+.rate small{display:block;font-weight:400;font-size:11px}
+.recent{display:flex;gap:6px;flex-wrap:wrap;min-height:36px;align-items:center}
+.chip{border:2px solid var(--rc);border-radius:10px;padding:2px 8px;font-family:var(--hz);font-weight:700;cursor:pointer;background:#fff}
+.tip{font-size:13px;opacity:.75;line-height:1.5}
+.link{color:var(--pink);font-weight:700;background:none;text-decoration:underline;font-size:13px}
+
+/* ===== 弹窗 / 卡片 ===== */
+.modal{position:fixed;inset:0;background:rgba(40,20,60,.65);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:50;padding:16px;overflow:hidden}
+.modal.show{display:flex;animation:fadeIn .2s}
+.stage{display:flex;flex-direction:column;align-items:center;gap:24px;color:#fff;text-align:center;position:relative;z-index:2}
+.tap{font-weight:700;font-size:20px;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.4}}
+.bigcap{width:180px;height:180px;position:relative;cursor:pointer;animation:wobble .9s ease-in-out infinite}
+@keyframes wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
+.half{position:absolute;left:0;width:180px;height:90px;transition:transform .5s cubic-bezier(.3,1.2,.5,1),opacity .5s}
+.half.top{top:0;border-radius:90px 90px 0 0;background:var(--c);box-shadow:inset 10px 10px 18px rgba(255,255,255,.45),inset -8px 0 14px rgba(0,0,0,.12)}
+.half.bot{bottom:0;border-radius:0 0 90px 90px;background:#fff;box-shadow:inset -8px -10px 16px rgba(0,0,0,.12);border-top:4px solid rgba(0,0,0,.08)}
+.bigcap.r4 .top{background:linear-gradient(120deg,#ffe066,#ffc93c,#ff922b,#ffe066);background-size:300%;animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{to{background-position:300% 0}}
+.bigcap.open{animation:none}
+.bigcap.open .top{transform:translateY(-140px) rotate(-35deg);opacity:0}
+.bigcap.open .bot{transform:translateY(140px) rotate(25deg);opacity:0}
+.rays{position:absolute;top:50%;left:50%;width:1000px;height:1000px;margin:-500px 0 0 -500px;border-radius:50%;pointer-events:none;z-index:1;
+  background:repeating-conic-gradient(rgba(255,236,150,.22) 0 10deg,transparent 10deg 20deg);animation:spin 14s linear infinite;
+  -webkit-mask:radial-gradient(circle,#000 15%,transparent 60%);mask:radial-gradient(circle,#000 15%,transparent 60%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.card{position:relative;z-index:2;width:330px;max-width:100%;background:#fff;border-radius:26px;padding:24px 20px 18px;text-align:center;
+  border:6px solid var(--rc);box-shadow:0 0 0 6px rgba(255,255,255,.3),0 20px 50px rgba(0,0,0,.3);animation:pop .55s cubic-bezier(.3,1.5,.5,1)}
+@keyframes pop{0%{transform:scale(.3) rotate(-8deg);opacity:0}100%{transform:scale(1)}}
+.card.r3{box-shadow:0 0 34px 8px rgba(177,151,252,.7)}
+.card.r4{background:linear-gradient(160deg,#fff8d6,#fff 45%,#fff1dc);box-shadow:0 0 50px 14px rgba(255,201,60,.75)}
+.badge{position:absolute;top:-17px;left:50%;transform:translateX(-50%);background:var(--rc);color:#fff;font-weight:700;padding:4px 16px;border-radius:999px;font-size:14px;white-space:nowrap;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+.newtag{position:absolute;top:14px;right:14px;background:#ff4d6d;color:#fff;font-size:12px;font-weight:700;padding:3px 8px;border-radius:8px;transform:rotate(8deg)}
+.newtag.dup{background:#adb5bd}
+.card .em{font-size:64px;line-height:1.1}
+.ruby{display:flex;justify-content:center;gap:4px;margin:4px 0 2px}
+.rb{display:flex;flex-direction:column-reverse;align-items:center;min-width:44px}
+.rb b{font-family:var(--hz);font-size:54px;font-weight:700;line-height:1.15}
+.rb i{font-style:normal;font-size:18px;font-weight:600}
+.t1{color:var(--t1)}.t2{color:var(--t2)}.t3{color:var(--t3)}.t4{color:var(--t4)}.t5{color:var(--t5)}
+.meaning{font-size:22px;font-weight:700}
+.catlbl{display:inline-block;margin-top:6px;background:#f3f0ff;border-radius:8px;padding:2px 10px;font-size:13px}
+.example{margin-top:12px;background:#f8f9fa;border-radius:14px;padding:10px 12px;text-align:left}
+.example .zh{font-family:var(--hz);font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.example .en{font-size:13px;opacity:.7;margin-top:2px}
+.say{background:#e7f5ff;border-radius:50%;width:34px;height:34px;font-size:16px;flex:none}
+.stars{color:#ffc93c;font-size:20px;margin-top:8px;letter-spacing:2px}
+.stars .off{color:#e9ecef}
+.stars small{display:block;font-size:11px;color:#999;letter-spacing:0}
+.card-actions{display:flex;gap:10px;margin-top:12px}
+.btn{flex:1;padding:12px;border-radius:14px;font-weight:700;font-size:16px}
+.btn.pri{background:var(--pink);color:#fff;box-shadow:0 4px 0 #c94a68}
+.btn.sec{background:#e7f5ff;color:#1c7ed6;box-shadow:0 4px 0 #a5d8ff}
+.btn:active{transform:translateY(3px);box-shadow:none}
+
+/* ===== 图鉴 ===== */
+.book-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
+.progress{flex:1;min-width:260px}
+.progress .row{display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px}
+.pbar{height:16px;background:#fff;border-radius:8px;overflow:hidden;box-shadow:inset 0 2px 4px rgba(0,0,0,.08)}
+.pbar i{display:block;height:100%;background:linear-gradient(90deg,#ff8fa3,#ffc93c);transition:width .4s}
+.rcount{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.rcount span{border:2px solid var(--rc);border-radius:8px;padding:0 8px;background:#fff;font-weight:600}
+.legend{font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#fff;padding:8px 12px;border-radius:12px}
+.legend b{font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chips button{background:#fff;padding:6px 12px;border-radius:999px;font-weight:600;font-size:14px;box-shadow:0 2px 0 #e5d7ef}
+.chips button.on{background:var(--ink);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:10px}
+.cell{background:#fff;border-radius:16px;padding:10px 6px;text-align:center;border:3px solid var(--rc);position:relative;cursor:pointer;transition:transform .15s}
+.cell:hover{transform:translateY(-3px)}
+.cell .e{font-size:30px;line-height:1.2}
+.cell .h{font-size:22px;font-weight:700;font-family:var(--hz)}
+.cell .p{font-size:12px;opacity:.7}
+.cell .cnt{position:absolute;top:4px;right:7px;font-size:11px;font-weight:700;color:#aaa}
+.cell .rc{position:absolute;top:4px;left:7px;font-size:10px;font-weight:700;color:var(--rc)}
+.cell.locked{background:repeating-linear-gradient(45deg,#f8f9fa 0 8px,#f1f3f5 8px 16px);cursor:default}
+.cell.locked:hover{transform:none}
+.cell.locked .e{filter:brightness(0);opacity:.15}
+.cell.locked .h{color:#ced4da}
+.reset{margin-top:24px;text-align:center}
+
+/* ===== 练习 ===== */
+.quiz{max-width:580px;margin:0 auto}
+.qstats{display:flex;justify-content:space-between;margin-bottom:10px;font-weight:700;flex-wrap:wrap;gap:6px}
+.qstats span{background:#fff;border-radius:999px;padding:4px 12px;box-shadow:0 3px 0 #eadff2}
+.qcard{background:#fff;border-radius:24px;padding:22px;text-align:center;box-shadow:0 6px 0 #eadff2;min-height:190px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px}
+.qtype{font-size:12px;font-weight:700;color:#fff;background:var(--ink);border-radius:999px;padding:2px 10px}
+.qprompt{font-size:15px;opacity:.75}
+.qmain{font-size:68px;font-weight:700;font-family:var(--hz);line-height:1.2;display:flex;align-items:center;gap:10px}
+.qmain .en{font-family:'Fredoka';font-size:30px}
+.big-say{font-size:50px;background:#e7f5ff;width:110px;height:110px;border-radius:50%;box-shadow:0 6px 0 #a5d8ff}
+.big-say:active{transform:translateY(4px);box-shadow:0 2px 0 #a5d8ff}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.opt{background:#fff;border-radius:18px;padding:14px 10px;font-size:20px;font-weight:700;box-shadow:0 5px 0 #e5d7ef;transition:transform .1s;min-height:72px;position:relative}
+.opt kbd{position:absolute;top:6px;left:10px;font-size:11px;opacity:.35;font-family:inherit}
+.opt.hz{font-size:32px;font-family:var(--hz)}
+.opt:hover:not(:disabled){transform:translateY(-2px)}
+.opt:disabled{cursor:default}
+.opt.right{background:#d3f9d8;box-shadow:0 5px 0 #69db7c}
+.opt.wrong{background:#ffe3e3;box-shadow:0 5px 0 #ff8787;animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.feedback{min-height:70px;margin-top:16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
+.feedback .ok{color:#2b8a3e;font-weight:700;font-size:18px}
+.feedback .no{font-size:16px}
+.feedback .no b{font-family:var(--hz);font-size:22px}
+.next{background:var(--ink);color:#fff;padding:10px 26px;border-radius:14px;font-weight:700;font-size:16px}
+
+.toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 20px;border-radius:999px;font-weight:700;z-index:100;animation:toast 2s forwards;white-space:nowrap}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-10px)}12%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+.confetti{position:fixed;top:-20px;width:10px;height:14px;z-index:60;pointer-events:none;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{transform:translate(var(--x),110vh) rotate(var(--r))}}
+@media (max-width:520px){.logo{font-size:24px}nav button{padding:8px 12px;font-size:15px}.qmain{font-size:56px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🎰 汉字扭蛋机<small>HANZI GACHA</small></div>
+  <div class="hud">
+    <div class="coins" id="coins">🪙 0</div>
+    <button class="icon-btn" id="muteBtn" title="音效 Sound">🔊</button>
+  </div>
+</header>
+<nav>
+  <button data-tab="gacha" class="active">🎁 扭蛋<span>Gacha</span></button>
+  <button data-tab="book">📚 图鉴<span>Collection</span></button>
+  <button data-tab="quiz">✏️ 练习<span>Earn coins</span></button>
+</nav>
+
+<main>
+  <!-- 扭蛋 -->
+  <section id="tab-gacha" class="active">
+    <div class="gacha-wrap">
+      <div class="machine">
+        <div class="lid"></div>
+        <div class="dome" id="dome"><div class="glare"></div></div>
+        <div class="mbody">
+          <div class="knob" id="knob" title="转一转！"><div class="knob-bar" id="knobBar"></div></div>
+          <div class="coin-slot"><b></b>3 🪙</div>
+          <div class="chute"><div class="drop" id="drop"></div></div>
+          <div class="sticker">学汉字</div>
+        </div>
+        <div class="base"></div>
+      </div>
+
+      <div class="panel">
+        <button class="pull-btn" id="pullBtn"></button>
+        <div class="box">
+          <h3>🌟 保底 Pity <small id="pityTxt"></small></h3>
+          <div class="pity-bar"><i id="pityBar"></i></div>
+        </div>
+        <div class="box">
+          <h3>🎲 概率 Rates</h3>
+          <div class="rates" id="rates"></div>
+        </div>
+        <div class="box">
+          <h3>🕘 最近 Recent <small>点击复习</small></h3>
+          <div class="recent" id="recent"></div>
+        </div>
+        <p class="tip">💡 金币不够？去 <button class="link" data-goto="quiz">✏️ 练习</button> 答题赚金币！抽到重复的词会返还 1🪙 并提升熟练度。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 图鉴 -->
+  <section id="tab-book">
+    <div class="book-head">
+      <div class="progress">
+        <div class="row"><span>📚 收集进度 Progress</span><span id="bookProg"></span></div>
+        <div class="pbar"><i id="bookBar"></i></div>
+        <div class="rcount" id="rcount"></div>
+      </div>
+      <div class="legend">声调 Tones:
+        <b class="t1">ā 一声</b><b class="t2">á 二声</b><b class="t3">ǎ 三声</b><b class="t4">à 四声</b><b class="t5">a 轻声</b>
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="grid" id="grid"></div>
+    <div class="reset"><button class="link" id="resetBtn">🗑️ 清除存档 Reset progress</button></div>
+  </section>
+
+  <!-- 练习 -->
+  <section id="tab-quiz">
+    <div class="quiz">
+      <div class="qstats">
+        <span id="streakTxt">🔥 连对 0</span>
+        <span id="bestTxt">🏆 最高 0</span>
+        <span>✅ 答对 +1🪙 · 每连对5题 +2🪙</span>
+      </div>
+      <div class="qcard" id="qcard"></div>
+      <div class="opts" id="opts"></div>
+      <div class="feedback" id="feedback"></div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal"></div>
+
+<script>
+/* ================= 数据 ================= */
+const RARITY = {
+  1:{name:'普通',code:'N',  color:'#51cf66',prob:60},
+  2:{name:'稀有',code:'R',  color:'#4dabf7',prob:27},
+  3:{name:'史诗',code:'SR', color:'#9775fa',prob:10},
+  4:{name:'传说',code:'SSR',color:'#fcc419',prob:3},
+};
+const CATS = {动物:'Animals',食物:'Food',颜色:'Colors',家庭:'Family',数字:'Numbers',自然:'Nature',日常:'Daily',文化:'Culture'};
+const COST = 3, PITY = 10, KEY = 'hanziGacha_v1';
+
+// [汉字, 拼音(按音节空格), 英文, emoji, 类别, 稀有度, 例句, 例句英文]
+const W = [
+ ['猫','māo','cat','🐱','动物',1,'我有一只猫。','I have a cat.'],
+ ['狗','gǒu','dog','🐶','动物',1,'小狗很可爱。','The puppy is very cute.'],
+ ['鱼','yú','fish','🐟','动物',1,'河里有很多鱼。','There are many fish in the river.'],
+ ['鸟','niǎo','bird','🐦','动物',1,'鸟在天上飞。','Birds fly in the sky.'],
+ ['水','shuǐ','water','💧','食物',1,'我想喝水。','I want to drink water.'],
+ ['米饭','mǐ fàn','cooked rice','🍚','食物',1,'我每天都吃米饭。','I eat rice every day.'],
+ ['苹果','píng guǒ','apple','🍎','食物',1,'这个苹果很甜。','This apple is very sweet.'],
+ ['茶','chá','tea','🍵','食物',1,'请喝茶。','Please have some tea.'],
+ ['红色','hóng sè','red','🟥','颜色',1,'我喜欢红色。','I like red.'],
+ ['蓝色','lán sè','blue','🟦','颜色',1,'天空是蓝色的。','The sky is blue.'],
+ ['白色','bái sè','white','⬜','颜色',1,'雪是白色的。','Snow is white.'],
+ ['妈妈','mā ma','mom','👩','家庭',1,'妈妈在做饭。','Mom is cooking.'],
+ ['爸爸','bà ba','dad','👨','家庭',1,'爸爸去上班了。','Dad went to work.'],
+ ['一','yī','one','1️⃣','数字',1,'我有一个哥哥。','I have one older brother.'],
+ ['三','sān','three','3️⃣','数字',1,'桌子上有三本书。','There are three books on the table.'],
+ ['太阳','tài yáng','sun','☀️','自然',1,'今天太阳很大。','The sun is strong today.'],
+ ['月亮','yuè liang','moon','🌙','自然',1,'今晚的月亮很圆。','The moon is very round tonight.'],
+ ['书','shū','book','📖','日常',1,'这是我的书。','This is my book.'],
+ ['你好','nǐ hǎo','hello','👋','日常',1,'你好！我叫小明。','Hello! My name is Xiaoming.'],
+ ['谢谢','xiè xie','thank you','🙏','日常',1,'谢谢你的帮助。','Thank you for your help.'],
+ ['熊猫','xióng māo','panda','🐼','动物',2,'熊猫喜欢吃竹子。','Pandas love eating bamboo.'],
+ ['兔子','tù zi','rabbit','🐰','动物',2,'兔子跑得很快。','Rabbits run very fast.'],
+ ['饺子','jiǎo zi','dumplings','🥟','食物',2,'春节我们吃饺子。','We eat dumplings at Spring Festival.'],
+ ['面条','miàn tiáo','noodles','🍜','食物',2,'这碗面条很好吃。','This bowl of noodles is delicious.'],
+ ['西瓜','xī guā','watermelon','🍉','食物',2,'夏天吃西瓜很舒服。','Eating watermelon in summer feels great.'],
+ ['绿色','lǜ sè','green','🟩','颜色',2,'树叶是绿色的。','Leaves are green.'],
+ ['黄色','huáng sè','yellow','🟨','颜色',2,'香蕉是黄色的。','Bananas are yellow.'],
+ ['哥哥','gē ge','older brother','👦','家庭',2,'我哥哥很高。','My older brother is tall.'],
+ ['奶奶','nǎi nai','grandma','👵','家庭',2,'奶奶住在北京。','Grandma lives in Beijing.'],
+ ['十','shí','ten','🔟','数字',2,'我有十块钱。','I have ten yuan.'],
+ ['下雨','xià yǔ','to rain','🌧️','自然',2,'外面在下雨。','It is raining outside.'],
+ ['花','huā','flower','🌸','自然',2,'公园里的花很漂亮。','The flowers in the park are beautiful.'],
+ ['学校','xué xiào','school','🏫','日常',2,'我们八点去学校。','We go to school at eight.'],
+ ['朋友','péng you','friend','🤝','日常',2,'他是我的好朋友。','He is my good friend.'],
+ ['老虎','lǎo hǔ','tiger','🐯','动物',3,'老虎是森林之王。','The tiger is the king of the forest.'],
+ ['长颈鹿','cháng jǐng lù','giraffe','🦒','动物',3,'长颈鹿的脖子很长。','Giraffes have very long necks.'],
+ ['火锅','huǒ guō','hot pot','🍲','食物',3,'冬天吃火锅最好了。','Hot pot is the best in winter.'],
+ ['冰淇淋','bīng qí lín','ice cream','🍦','食物',3,'我想吃冰淇淋。','I want to eat ice cream.'],
+ ['紫色','zǐ sè','purple','🟪','颜色',3,'她穿着紫色的裙子。','She is wearing a purple skirt.'],
+ ['爷爷','yé ye','grandpa','👴','家庭',3,'爷爷每天早上打太极拳。','Grandpa does tai chi every morning.'],
+ ['一百','yì bǎi','one hundred','💯','数字',3,'考试我得了一百分。','I got 100 points on the test.'],
+ ['彩虹','cǎi hóng','rainbow','🌈','自然',3,'雨后天上有彩虹。','There is a rainbow after the rain.'],
+ ['雪','xuě','snow','❄️','自然',3,'北京冬天会下雪。','It snows in Beijing in winter.'],
+ ['飞机','fēi jī','airplane','✈️','日常',3,'我坐飞机去上海。','I take a plane to Shanghai.'],
+ ['手机','shǒu jī','mobile phone','📱','日常',3,'我的手机没电了。','My phone is out of battery.'],
+ ['龙','lóng','dragon','🐉','文化',4,'龙是中国文化的象征。','The dragon is a symbol of Chinese culture.'],
+ ['长城','Cháng chéng','the Great Wall','🧱','文化',4,'我想去爬长城。','I want to climb the Great Wall.'],
+ ['春节','Chūn jié','Spring Festival','🧧','文化',4,'春节是中国最重要的节日。','Spring Festival is the most important holiday in China.'],
+ ['功夫','gōng fu','kung fu','🥋','文化',4,'他会中国功夫。','He knows Chinese kung fu.'],
+ ['月饼','yuè bing','mooncake','🥮','文化',4,'中秋节我们吃月饼。','We eat mooncakes at the Mid-Autumn Festival.'],
+ ['加油','jiā yóu','Go for it!','💪','文化',4,'加油！你一定可以！','Go for it! You can do it!'],
+].map(a=>({h:a[0],p:a[1],e:a[2],em:a[3],c:a[4],r:a[5],ex:a[6],exE:a[7]}));
+const byH = Object.fromEntries(W.map(w=>[w.h,w]));
+
+/* ================= 存档 ================= */
+const DEFAULT = ()=>({coins:9,owned:{},right:{},pulls:0,pity:0,best:0,recent:[],muted:false});
+let S = (()=>{ try{ return Object.assign(DEFAULT(), JSON.parse(localStorage.getItem(KEY))||{}); }catch(e){ return DEFAULT(); } })();
+const save = ()=>localStorage.setItem(KEY, JSON.stringify(S));
+
+/* ================= 工具 ================= */
+const $ = s=>document.querySelector(s);
+const rand = a=>a[Math.floor(Math.random()*a.length)];
+const rnd = (a,b)=>a+Math.random()*(b-a);
+const shuffle = a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const TONES = ['āēīōūǖĀĒĪŌŪ','áéíóúǘÁÉÍÓÚ','ǎěǐǒǔǚǍĚǏǑǓ','àèìòùǜÀÈÌÒÙ'];
+function getTone(s){ for(const ch of s) for(let t=0;t<4;t++) if(TONES[t].includes(ch)) return t+1; return 5; }
+const pyJoin = w=>w.p.replace(/ /g,'');
+function ruby(w){
+  const sy = w.p.split(' ');
+  return [...w.h].map((c,i)=>`<span class="rb t${getTone(sy[i]||'')}"><b>${c}</b><i>${sy[i]||''}</i></span>`).join('');
+}
+function stars(w){ const xp=(S.owned[w.h]||1)-1+(S.right[w.h]||0); return xp>=6?3:xp>=2?2:1; }
+function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.append(t); setTimeout(()=>t.remove(),2000); }
+function updateCoins(){ const c=$('#coins'); c.textContent='🪙 '+S.coins; c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+
+/* ================= 语音 ================= */
+let zhVoice=null;
+function loadVoices(){ const vs=speechSynthesis.getVoices(); zhVoice=vs.find(v=>/zh[-_]CN/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang))||null; }
+if('speechSynthesis' in window){ loadVoices(); speechSynthesis.onvoiceschanged=loadVoices; }
+function speak(text){
+  if(!('speechSynthesis' in window)) return toast('此浏览器不支持语音 TTS not supported');
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text); u.lang='zh-CN'; if(zhVoice) u.voice=zhVoice; u.rate=.8;
+  speechSynthesis.speak(u);
+}
+
+/* ================= 音效 ================= */
+let AC;
+function beep(f,d=.12,type='sine',vol=.15,when=0){
+  if(S.muted) return;
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    const t=AC.currentTime+when, o=AC.createOscillator(), g=AC.createGain();
+    o.type=type; o.frequency.setValueAtTime(f,t);
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+d);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t+d+.02);
+  }catch(e){}
+}
+const sfx={
+  crank(){ for(let i=0;i<9;i++) beep(i%2?380:300,.05,'square',.05,i*.11); },
+  drop(){ beep(520,.1,'triangle',.2); beep(390,.1,'triangle',.18,.14); beep(300,.12,'triangle',.15,.26); },
+  pop(){ beep(900,.08,'sine',.2); beep(1300,.1,'sine',.15,.05); },
+  reveal(r){ const n=[523,659,784,1047,1319,1568]; const k=r+2; for(let i=0;i<k;i++) beep(n[i],.18,'triangle',.15,i*.09); if(r===4) beep(2093,.6,'sine',.12,k*.09); },
+  right(){ beep(660,.1,'sine',.18); beep(990,.16,'sine',.18,.1); },
+  wrong(){ beep(220,.25,'sawtooth',.08); },
+  coin(){ beep(1200,.06,'square',.06); beep(1600,.1,'square',.06,.06); },
+};
+function confetti(n){
+  const colors=['#ff6b8b','#ffd23f','#4dabf7','#51cf66','#9775fa','#ff922b'];
+  for(let i=0;i<n;i++){
+    const s=document.createElement('i'); s.className='confetti';
+    s.style.left=Math.random()*100+'vw'; s.style.background=rand(colors);
+    s.style.setProperty('--x',rnd(-120,120)+'px'); s.style.setProperty('--r',rnd(360,1080)+'deg');
+    s.style.animationDuration=rnd(1.8,3.2)+'s'; s.style.animationDelay=rnd(0,.4)+'s';
+    document.body.append(s); setTimeout(()=>s.remove(),4000);
+  }
+}
+
+/* ================= 扭蛋机 ================= */
+function buildDome(){
+  const dome=$('#dome'), colors=['#ff8fa3','#69db7c','#74c0fc','#b197fc','#ffd43b','#ffa94d','#63e6be','#f783ac'];
+  const R=132, cr=27;
+  let row=0;
+  for(let y=230;y>70;y-=40,row++){
+    for(let x=20+(row%2?24:0);x<250;x+=48){
+      const jx=x+rnd(-5,5), jy=y+rnd(-4,4);
+      if(Math.hypot(jx-R,jy-R)>R-cr-2) continue;
+      const c=document.createElement('div'); c.className='cap';
+      c.style.left=(jx-cr)+'px'; c.style.top=(jy-cr)+'px';
+      c.style.setProperty('--c',rand(colors)); c.style.setProperty('--rot',rnd(0,360)+'deg');
+      c.style.setProperty('--dx',rnd(-8,8)+'px'); c.style.setProperty('--dy',rnd(-14,2)+'px');
+      c.style.setProperty('--d',-rnd(0,.3)+'s');
+      dome.insertBefore(c,dome.firstChild);
+    }
+  }
+}
+function rollRarity(){
+  if(S.pity>=PITY-1) return Math.random()<.25?4:3;   // 保底：必出 SR+
+  const x=Math.random()*100;
+  if(x<3) return 4; if(x<13) return 3; if(x<40) return 2; return 1;
+}
+function pickWord(r){
+  const pool=W.filter(w=>w.r===r), fresh=pool.filter(w=>!S.owned[w.h]);
+  return (fresh.length && Math.random()<.7) ? rand(fresh) : rand(pool);  // 偏向没抽过的词
+}
+
+let busy=false, pending=null, knobDeg=0;
+function pull(){
+  if(pending){ openReveal(); return; }
+  if(busy) return;
+  if(S.coins<COST){ toast('金币不够！去练习赚金币吧 🪙'); sfx.wrong(); return; }
+  busy=true;
+  S.coins-=COST; S.pulls++; updateCoins();
+  const r=rollRarity(), w=pickWord(r);
+  S.pity = r>=3 ? 0 : S.pity+1;
+  const isNew=!S.owned[w.h];
+  S.owned[w.h]=(S.owned[w.h]||0)+1;
+  save();
+  pending={w,isNew,refund:isNew?0:1};
+
+  knobDeg+=360; $('#knobBar').style.transform=`rotate(${knobDeg}deg)`;
+  $('#dome').classList.add('shaking'); sfx.crank();
+  renderPanel();
+  setTimeout(()=>{
+    $('#dome').classList.remove('shaking');
+    const d=$('#drop'); d.style.setProperty('--c',RARITY[r].color);
+    d.className='drop'; void d.offsetWidth; d.classList.add('in'); sfx.drop();
+    setTimeout(()=>{ d.className='drop ready'; busy=false; renderPanel(); },700);
+  },1100);
+}
+function openReveal(){
+  if(!pending||busy) return;
+  const {w,isNew,refund}=pending, R=RARITY[w.r];
+  const m=$('#modal');
+  m.innerHTML=`${w.r>=3?'<div class="rays"></div>':''}
+    <div class="stage"><div class="bigcap r${w.r}" style="--c:${R.color}"><div class="half top"></div><div class="half bot"></div></div>
+    <p class="tap">点击扭蛋打开！<br><small>Tap to open</small></p></div>`;
+  m.classList.add('show');
+  const cap=m.querySelector('.bigcap');
+  cap.onclick=()=>{
+    if(cap.classList.contains('open')) return;
+    cap.classList.add('open'); m.querySelector('.tap').style.visibility='hidden'; sfx.pop();
+    setTimeout(()=>{
+      pending=null; $('#drop').className='drop';
+      if(refund){ S.coins+=refund; updateCoins(); sfx.coin(); }
+      S.recent=[w.h,...S.recent].slice(0,10); save();
+      showCard(w,{reveal:true,isNew,refund});
+      renderPanel();
+    },450);
+  };
+}
+function renderPanel(){
+  const b=$('#pullBtn');
+  b.className='pull-btn';
+  if(pending && !busy){ b.classList.add('open'); b.innerHTML='🎁 打开扭蛋！<small>Open your capsule</small>'; }
+  else { b.innerHTML=`🎰 扭一次！<small>Spin · ${COST} 🪙</small>`; if(S.coins<COST) b.classList.add('poor'); }
+  const left=PITY-S.pity;
+  $('#pityTxt').textContent=`再 ${left} 次内必出 SR+`;
+  $('#pityBar').style.width=(S.pity/PITY*100)+'%';
+  $('#recent').innerHTML = S.recent.length
+    ? S.recent.map(h=>{const w=byH[h]; return w?`<span class="chip" style="--rc:${RARITY[w.r].color}" data-h="${h}">${w.em} ${h}</span>`:''}).join('')
+    : '<span class="tip">还没有扭蛋记录 No pulls yet</span>';
+  $('#recent').querySelectorAll('.chip').forEach(c=>c.onclick=()=>showCard(byH[c.dataset.h]));
+}
+
+/* ================= 卡片 ================= */
+function showCard(w,o={}){
+  const R=RARITY[w.r], st=stars(w), m=$('#modal');
+  m.innerHTML=`${o.reveal&&w.r>=3?'<div class="rays"></div>':''}
+  <div class="card r${w.r}" style="--rc:${R.color}">
+    <div class="badge">${R.code} · ${R.name}</div>
+    ${o.reveal?(o.isNew?'<div class="newtag">NEW!</div>':`<div class="newtag dup">重复 +${o.refund}🪙</div>`):''}
+    <div class="em">${w.em}</div>
+    <div class="ruby">${ruby(w)}</div>
+    <div class="meaning">${w.e}</div>
+    <span class="catlbl">${w.c} · ${CATS[w.c]}</span>
+    <div class="example"><div class="zh"><span>${w.ex}</span><button class="say" data-say="${w.ex}">🔊</button></div><div class="en">${w.exE}</div></div>
+    <div class="stars">${'★'.repeat(st)}<span class="off">${'★'.repeat(3-st)}</span><small>熟练度 Mastery · 抽到 ${S.owned[w.h]||0} 次 · 答对 ${S.right[w.h]||0} 次</small></div>
+    <div class="card-actions">
+      <button class="btn sec" data-say="${w.h}">🔊 发音</button>
+      <button class="btn pri" id="closeCard">${o.reveal?'收下 Collect!':'关闭 Close'}</button>
+    </div>
+  </div>`;
+  m.classList.add('show');
+  m.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>speak(b.dataset.say));
+  $('#closeCard').onclick=closeModal;
+  if(o.reveal){ sfx.reveal(w.r); if(w.r>=3) confetti(w.r===4?140:60); }
+  setTimeout(()=>speak(w.h),o.reveal?450:0);
+}
+function closeModal(){
+  const m=$('#modal'); m.classList.remove('show'); m.innerHTML='';
+  if($('#tab-book').classList.contains('active')) renderBook();
+}
+$('#modal').addEventListener('click',e=>{ if(e.target.id==='modal' && !e.target.querySelector('.bigcap')) closeModal(); });
+
+/* ================= 图鉴 ================= */
+let bookFilter='全部';
+function renderBook(){
+  const owned=W.filter(w=>S.owned[w.h]);
+  $('#bookProg').textContent=`${owned.length} / ${W.length}`;
+  $('#bookBar').style.width=(owned.length/W.length*100)+'%';
+  $('#rcount').innerHTML=[4,3,2,1].map(r=>`<span style="--rc:${RARITY[r].color}">${RARITY[r].code} ${owned.filter(w=>w.r===r).length}/${W.filter(w=>w.r===r).length}</span>`).join('');
+  const cats=['全部',...Object.keys(CATS)];
+  $('#chips').innerHTML=cats.map(c=>{
+    const list=c==='全部'?W:W.filter(w=>w.c===c);
+    return `<button class="${c===bookFilter?'on':''}" data-c="${c}">${c}${c!=='全部'?' '+CATS[c]:''} · ${list.filter(w=>S.owned[w.h]).length}/${list.length}</button>`;
+  }).join('');
+  $('#chips').querySelectorAll('button').forEach(b=>b.onclick=()=>{bookFilter=b.dataset.c;renderBook();});
+  const list=(bookFilter==='全部'?W:W.filter(w=>w.c===bookFilter)).slice().sort((a,b)=>b.r-a.r);
+  $('#grid').innerHTML=list.map(w=>{
+    const n=S.owned[w.h], col=RARITY[w.r].color, code=RARITY[w.r].code;
+    return n
+      ? `<div class="cell" style="--rc:${col}" data-h="${w.h}"><span class="rc">${code}</span><span class="cnt">×${n}</span><div class="e">${w.em}</div><div class="h">${w.h}</div><div class="p">${pyJoin(w)}</div></div>`
+      : `<div class="cell locked" style="--rc:${col}55"><span class="rc" style="color:${col}">${code}</span><div class="e">${w.em}</div><div class="h">${'？'.repeat(w.h.length)}</div><div class="p">???</div></div>`;
+  }).join('');
+  $('#grid').querySelectorAll('.cell[data-h]').forEach(c=>c.onclick=()=>showCard(byH[c.dataset.h]));
+}
+$('#resetBtn').onclick=()=>{
+  if(!confirm('确定清除所有进度吗？Reset all progress?')) return;
+  localStorage.removeItem(KEY); S=DEFAULT(); pending=null; $('#drop').className='drop';
+  streak=0; Q=null; updateCoins(); renderPanel(); renderBook(); toast('存档已清除 Progress reset');
+};
+
+/* ================= 练习 ================= */
+let Q=null, streak=0;
+const QTYPES={
+  h2e:{name:'看字选义 Meaning',prompt:'这个词是什么意思？ What does it mean?'},
+  e2h:{name:'看图选字 Pick the word',prompt:'哪个词是…？ Which word is…?'},
+  listen:{name:'听音选字 Listening',prompt:'听一听，选出正确的词 Listen and choose'},
+  h2p:{name:'看字选音 Pinyin',prompt:'这个词怎么读？ How is it pronounced?'},
+};
+function newQuestion(){
+  const ownedW=W.filter(w=>S.owned[w.h]);
+  const target=(ownedW.length && Math.random()<.8) ? rand(ownedW) : rand(W);   // 优先复习已收集的词
+  const type=rand(Object.keys(QTYPES));
+  const same=shuffle(W.filter(w=>w!==target&&w.c===target.c)), other=shuffle(W.filter(w=>w!==target&&w.c!==target.c));
+  const distract=[...same.slice(0,2),...other].slice(0,3);
+  Q={target,type,options:shuffle([target,...distract]),done:false};
+  renderQuiz();
+}
+function renderQuiz(){
+  const {target:t,type}=Q;
+  let main='';
+  if(type==='h2e') main=`<div class="qmain">${t.h}<button class="say" data-say="${t.h}">🔊</button></div>`;
+  if(type==='e2h') main=`<div class="qmain">${t.em} <span class="en">${t.e}</span></div>`;
+  if(type==='listen') main=`<button class="big-say" data-say="${t.h}">🔊</button>`;
+  if(type==='h2p') main=`<div class="qmain">${t.h}</div>`;
+  $('#qcard').innerHTML=`<span class="qtype">${QTYPES[type].name}</span><div class="qprompt">${QTYPES[type].prompt}</div>${main}`;
+  $('#qcard').querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>speak(b.dataset.say));
+  const label=w=> type==='h2e'?w.e : type==='h2p'?pyJoin(w) : w.h;
+  const hz=(type==='e2h'||type==='listen');
+  $('#opts').innerHTML=Q.options.map((w,i)=>`<button class="opt ${hz?'hz':''}" data-i="${i}"><kbd>${i+1}</kbd>${label(w)}</button>`).join('');
+  $('#opts').querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
+  $('#feedback').innerHTML='';
+  $('#streakTxt').textContent='🔥 连对 '+streak; $('#bestTxt').textContent='🏆 最高 '+S.best;
+  if(type==='listen') setTimeout(()=>speak(t.h),300);
+}
+function answer(i){
+  if(!Q||Q.done) return; Q.done=true;
+  const t=Q.target, btns=[...$('#opts').children], ok=Q.options[i]===t;
+  btns.forEach(b=>b.disabled=true);
+  btns[Q.options.indexOf(t)].classList.add('right');
+  if(ok){
+    streak++; S.best=Math.max(S.best,streak);
+    S.right[t.h]=(S.right[t.h]||0)+1;
+    let gain=1, bonus=streak%5===0;
+    if(bonus) gain+=2;
+    S.coins+=gain; save(); updateCoins(); sfx.right();
+    $('#feedback').innerHTML=`<div class="ok">✅ 太棒了！Great! +${gain}🪙 ${bonus?`🔥 连对${streak}题奖励！`:''}</div>
+      <div class="no">${t.em} <b>${t.h}</b> ${pyJoin(t)} — ${t.e}</div>`;
+    speak(t.h);
+    Q.timer=setTimeout(newQuestion,1600);
+  }else{
+    streak=0; sfx.wrong();
+    btns[i].classList.add('wrong');
+    $('#feedback').innerHTML=`<div class="no">❌ 正确答案 Answer：${t.em} <b>${t.h}</b> ${pyJoin(t)} — ${t.e}</div>
+      <button class="next" id="nextQ">下一题 Next →</button>`;
+    $('#nextQ').onclick=newQuestion;
+    speak(t.h);
+  }
+  $('#streakTxt').textContent='🔥 连对 '+streak; $('#bestTxt').textContent='🏆 最高 '+S.best;
+}
+document.addEventListener('keydown',e=>{
+  if(!$('#tab-quiz').classList.contains('active')||$('#modal').classList.contains('show')) return;
+  if(['1','2','3','4'].includes(e.key)) answer(+e.key-1);
+  if(e.key==='Enter'&&Q&&Q.done){ clearTimeout(Q.timer); newQuestion(); }
+});
+
+/* ================= 导航 ================= */
+function goTab(name){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('active',s.id==='tab-'+name));
+  if(name==='book') renderBook();
+  if(name==='quiz') { if(!Q||Q.done){ if(Q) clearTimeout(Q.timer); newQuestion(); } }
+  if(name==='gacha') renderPanel();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
+document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>goTab(b.dataset.goto));
+$('#pullBtn').onclick=pull; $('#knob').onclick=pull; $('#drop').onclick=openReveal;
+$('#muteBtn').onclick=()=>{ S.muted=!S.muted; save(); $('#muteBtn').textContent=S.muted?'🔇':'🔊'; };
+
+/* ================= 初始化 ================= */
+$('#rates').innerHTML=[1,2,3,4].map(r=>`<div class="rate" style="background:${RARITY[r].color}">${RARITY[r].code}<small>${RARITY[r].prob}%</small></div>`).join('');
+$('#muteBtn').textContent=S.muted?'🔇':'🔊';
+$('#coins').textContent='🪙 '+S.coins;
+buildDome(); renderPanel();
+if(!S.pulls) setTimeout(()=>toast('🎁 送你 9 枚金币，先扭 3 次吧！'),500);
+</script>
+</body>
+</html>
