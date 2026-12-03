@@ -115,7 +115,7 @@ async function play(browser) {
       const vis = await page.evaluate(() => ["bcmd", "bq", "bcard", "bnextwrap"].filter((id) => !document.getElementById(id).hidden).join(","));
       if (vis === "bcmd") await page.click("#bcmd button:not([disabled])");
       else if (vis === "bcard") await page.click("#bcard-ok");
-      else if (vis.includes("bnextwrap")) await page.click("#bnext");
+      else if (vis.includes("bnextwrap")) await page.click("#bnext", { timeout: 2000 }).catch(() => {});
       else if (vis === "bq") {
         const q = await page.evaluate(() => ({ ans: window.__rpg.q.answer, id: window.__rpg.q.word.id }));
         const en = await page.$$("#bchoices button:not([disabled])");

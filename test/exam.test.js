@@ -52,7 +52,8 @@ test("exam manifest covers all 54 HSK 1-6 sets with valid question counts", () =
 
 test("every exam set has valid questions, valid answers, existing images, and valid audio files", () => {
   const manifest = loadManifest();
-  const garbledRe = /[\u0370-\u1fff\ufffd\ue000-\uf8ff]/;
+  const garbledRe = /[\u0100-\u024f\u0370-\u1fff\ufffd\ue000-\uf8ff]/;
+  const footerRe = /H\s*\d{4,5}\s*(?:[-—]|力|$)|HSK\s*[（(][一二三四五六]级[）)]\s*样卷/;
   let audioSets = 0;
   let checkedImages = 0;
   let pinyinACount = 0;
@@ -60,6 +61,7 @@ test("every exam set has valid questions, valid answers, existing images, and va
   function assertCleanText(val, label) {
     if (!val) return;
     assert.ok(!garbledRe.test(val), label + " contains garbled text: " + val.slice(0, 40));
+    assert.ok(!footerRe.test(val), label + " contains leaked PDF footer: " + val.slice(-40));
   }
 
   for (const meta of manifest.sets) {
@@ -74,9 +76,21 @@ test("every exam set has valid questions, valid answers, existing images, and va
         for (const g of pt.groups || []) {
           groups.set(g.id, g);
           assertCleanText(g.passage, meta.id + " " + g.id + " passage");
+          if ((s.level === 5 && sec.key === "reading" && pt.part === 1) || (s.level === 6 && sec.key === "reading" && pt.part === 3)) {
+            for (let bn = g.range[0]; bn <= g.range[1]; bn += 1) {
+              assert.ok(
+                g.passage.includes("（" + bn + "）") || g.passage.includes("(" + bn + ")"),
+                meta.id + " " + g.id + " passage missing blank marker " + bn
+              );
+            }
+          }
           if (g.image) {
             assert.ok(fs.existsSync(path.join(examDir, g.image)), meta.id + " missing " + g.image);
             checkedImages += 1;
+          }
+          if (g.pool && g.pool.length) {
+            const pKeys = g.pool.map((p) => p.key);
+            assert.equal(pKeys.length, new Set(pKeys).size, meta.id + " " + g.id + " duplicate pool keys");
           }
           for (const item of g.pool || []) {
             assertCleanText(item.text, meta.id + " " + g.id + " pool " + item.key);
@@ -145,8 +159,11 @@ test("every exam set has valid questions, valid answers, existing images, and va
         assert.match(q.answer, /^[ABC]{3}$/, meta.id + " Q" + q.n + " order answer");
         assert.equal(new Set(q.answer.split("")).size, 3);
       } else if (q.type === "scramble") {
-        assert.ok(Array.isArray(q.tokens) && q.tokens.length >= 2, meta.id + " Q" + q.n + " scramble tokens");
+        assert.ok(Array.isArray(q.tokens) && q.tokens.length >= 3, meta.id + " Q" + q.n + " scramble tokens");
         assert.ok(q.answer && q.answer.length >= 2, meta.id + " Q" + q.n + " scramble answer");
+        const tokSorted = examCore.normalizeChineseSentence(q.tokens.join("")).split("").sort().join("");
+        const ansSorted = examCore.normalizeChineseSentence(q.answer).split("").sort().join("");
+        assert.equal(tokSorted, ansSorted, meta.id + " Q" + q.n + " scramble tokens match answer chars");
       } else if (q.type === "char_input") {
         assert.ok(q.pinyinHint && q.pinyinHint.length >= 1, meta.id + " Q" + q.n + " pinyinHint");
         assert.ok(q.answer && q.answer.length >= 1, meta.id + " Q" + q.n + " char_input answer");

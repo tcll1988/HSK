@@ -210,6 +210,7 @@
   function stopAllAudio() {
     try { examAudio.pause(); } catch (e) {}
     try { wordAudio.pause(); } catch (e2) {}
+    if (vocabDrawer) vocabDrawer.hidden = true;
   }
 
   function startMockTimer() {
@@ -872,14 +873,24 @@
     }
     top.appendChild(leftBadges);
 
+    function persistOnly() {
+      if (opts.onSync) opts.onSync();
+      saveProgress();
+    }
+
+    function persistAndUpdate() {
+      persistOnly();
+      if (opts.onUpdate) opts.onUpdate(card);
+      else replaceQuestionCard(card, setObj, q, sess, opts);
+    }
+
     if (!isReviewPage) {
       var flagBtn = el("button", "flag-btn", sess.flagged[qKey] ? "★ 見直し中" : "☆ 見直し");
       flagBtn.type = "button";
       flagBtn.setAttribute("aria-pressed", sess.flagged[qKey] ? "true" : "false");
       flagBtn.addEventListener("click", function () {
         sess.flagged[qKey] = !sess.flagged[qKey];
-        saveProgress();
-        render();
+        persistAndUpdate();
       });
       top.appendChild(flagBtn);
     } else {
@@ -927,9 +938,7 @@
           recordMistake(setObj.id, q.n, setObj.level);
         }
       }
-      saveProgress();
-      if (opts.onUpdate) opts.onUpdate(card);
-      else replaceQuestionCard(card, setObj, q, sess, opts);
+      persistAndUpdate();
     }
 
     // Type-specific interactive controls
@@ -1029,8 +1038,7 @@
               var g = window.HSK_EXAM.gradeQuestion(q, nextVal);
               if (!g.correct) recordMistake(setObj.id, q.n, setObj.level);
             }
-            saveProgress();
-            replaceQuestionCard(card, setObj, q, sess, opts);
+            persistAndUpdate();
           }
         });
         clausesBox.appendChild(clBtn);
@@ -1044,12 +1052,19 @@
       resetOrd.addEventListener("click", function () {
         if (isMock && sess.submitted) return;
         sess.responses[qKey] = "";
-        saveProgress();
-        replaceQuestionCard(card, setObj, q, sess, opts);
+        persistAndUpdate();
       });
       ordBar.appendChild(resetOrd);
       card.appendChild(ordBar);
     } else if (q.type === "scramble") {
+      var checkScrambleNow = function () {
+        if (isMock || !(sess.responses[qKey] || "").trim()) return;
+        sess.checked[qKey] = true;
+        var g = window.HSK_EXAM.gradeQuestion(q, sess.responses[qKey]);
+        if (!g.correct) recordMistake(setObj.id, q.n, setObj.level);
+        persistAndUpdate();
+      };
+
       var bank = el("div", "scramble-bank");
       (q.tokens || []).forEach(function (tok) {
         var tBtn = el("button", "tile-btn", tok);
@@ -1059,8 +1074,7 @@
           if (isMock && sess.submitted) return;
           sess.responses[qKey] = (sess.responses[qKey] || "") + tok;
           sess.checked[qKey] = false;
-          saveProgress();
-          replaceQuestionCard(card, setObj, q, sess, opts);
+          persistAndUpdate();
         });
         bank.appendChild(tBtn);
       });
@@ -1076,7 +1090,13 @@
       inp.addEventListener("input", function () {
         sess.responses[qKey] = inp.value;
         sess.checked[qKey] = false;
-        saveProgress();
+        persistOnly();
+      });
+      inp.addEventListener("keydown", function (ev) {
+        if (!isMock && !ev.isComposing && ev.key === "Enter") {
+          ev.preventDefault();
+          checkScrambleNow();
+        }
       });
       inRow.appendChild(inp);
 
@@ -1086,8 +1106,7 @@
       clearScram.addEventListener("click", function () {
         sess.responses[qKey] = "";
         sess.checked[qKey] = false;
-        saveProgress();
-        replaceQuestionCard(card, setObj, q, sess, opts);
+        persistAndUpdate();
       });
       inRow.appendChild(clearScram);
 
@@ -1095,21 +1114,24 @@
         var checkBtn = el("button", "btn-aux", "答え合わせ");
         checkBtn.type = "button";
         checkBtn.setAttribute("data-check-writing", qKey);
-        checkBtn.addEventListener("click", function () {
-          if (!(sess.responses[qKey] || "").trim()) return;
-          sess.checked[qKey] = true;
-          var g = window.HSK_EXAM.gradeQuestion(q, sess.responses[qKey]);
-          if (!g.correct) recordMistake(setObj.id, q.n, setObj.level);
-          saveProgress();
-          replaceQuestionCard(card, setObj, q, sess, opts);
-        });
+        checkBtn.addEventListener("click", checkScrambleNow);
         inRow.appendChild(checkBtn);
       }
       card.appendChild(inRow);
     } else if (q.type === "char_input") {
+      var checkCharNow = function () {
+        if (isMock || !(sess.responses[qKey] || "").trim()) return;
+        sess.checked[qKey] = true;
+        var g = window.HSK_EXAM.gradeQuestion(q, sess.responses[qKey]);
+        if (!g.correct) recordMistake(setObj.id, q.n, setObj.level);
+        persistAndUpdate();
+      };
+
       var pWrap = el("div", "zh-block");
       pWrap.lang = "zh-CN";
-      pWrap.appendChild(document.createTextNode(q.prompt + " "));
+      var richPrompt = renderChineseRichText(q.prompt, "", allowTapVocab);
+      while (richPrompt.firstChild) pWrap.appendChild(richPrompt.firstChild);
+      pWrap.appendChild(document.createTextNode(" "));
       var pyBadge = el("span", "pinyin-badge", q.pinyinHint);
       pWrap.appendChild(pyBadge);
       card.appendChild(pWrap);
@@ -1125,7 +1147,13 @@
       cIn.addEventListener("input", function () {
         sess.responses[qKey] = cIn.value.trim();
         sess.checked[qKey] = false;
-        saveProgress();
+        persistOnly();
+      });
+      cIn.addEventListener("keydown", function (ev) {
+        if (!isMock && !ev.isComposing && ev.key === "Enter") {
+          ev.preventDefault();
+          checkCharNow();
+        }
       });
       cRow.appendChild(cIn);
 
@@ -1133,14 +1161,7 @@
         var cCheck = el("button", "btn-aux", "答え合わせ");
         cCheck.type = "button";
         cCheck.setAttribute("data-check-writing", qKey);
-        cCheck.addEventListener("click", function () {
-          if (!(sess.responses[qKey] || "").trim()) return;
-          sess.checked[qKey] = true;
-          var g = window.HSK_EXAM.gradeQuestion(q, sess.responses[qKey]);
-          if (!g.correct) recordMistake(setObj.id, q.n, setObj.level);
-          saveProgress();
-          replaceQuestionCard(card, setObj, q, sess, opts);
-        });
+        cCheck.addEventListener("click", checkCharNow);
         cRow.appendChild(cCheck);
       }
       card.appendChild(cRow);
@@ -1243,7 +1264,7 @@
             chip.textContent = (used ? "✓ " : "") + kw;
           });
         }
-        saveProgress();
+        persistOnly();
       });
       card.appendChild(areaIn);
 
@@ -1254,8 +1275,7 @@
         refBtn.setAttribute("data-check-writing", qKey);
         refBtn.addEventListener("click", function () {
           sess.checked[qKey] = !sess.checked[qKey];
-          saveProgress();
-          replaceQuestionCard(card, setObj, q, sess, opts);
+          persistAndUpdate();
         });
         foot.appendChild(refBtn);
       }
@@ -1735,11 +1755,9 @@
         mode: "practice",
         group: grp,
         isReview: true,
-        onUpdate: function () {
+        onSync: function () {
           tempSess.responses[rKey] = scopedSess.responses[String(q.n)];
-          tempSess.checked[rKey] = scopedSess.checked[String(q.n)];
-          saveProgress();
-          render();
+          tempSess.checked[rKey] = !!scopedSess.checked[String(q.n)];
         }
       });
       wrap.appendChild(card);
@@ -1783,6 +1801,18 @@
     currentSet: function () { return activeSetData; },
     openSet: openSet
   };
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && vocabDrawer && !vocabDrawer.hidden) {
+      vocabDrawer.hidden = true;
+    }
+  });
+
+  document.addEventListener("click", function (ev) {
+    if (vocabDrawer && !vocabDrawer.hidden && !vocabDrawer.contains(ev.target)) {
+      vocabDrawer.hidden = true;
+    }
+  });
 
   window.addEventListener("pagehide", saveProgress);
 

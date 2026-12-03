@@ -17,7 +17,7 @@
     return text
       .trim()
       .replace(/[\s\u3000]+/g, "")
-      .replace(/[.。!！?？,，、;；:：“”"''‘’（）()]/g, "");
+      .replace(/[.。!！?？,，、;；:：“”"''‘’（）()—\-]/g, "");
   }
 
   function countChineseChars(text) {

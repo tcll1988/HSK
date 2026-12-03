@@ -157,19 +157,33 @@ async function mobileAndPersistenceCase(browser) {
     await page.locator('[data-q-num="76"]').waitFor();
     await noOverflow(page);
 
-    // Fill HSK3 char_input Q76 and check
+    // Fill HSK3 char_input Q76 correctly and Q77 wrongly
     const q76Ans = await page.evaluate(() => window.HSK_EXAM_PAGE.currentSet().questions[75].answer);
+    const q77Ans = await page.evaluate(() => window.HSK_EXAM_PAGE.currentSet().questions[76].answer);
     await page.locator('[data-q-num="76"] .char-box').fill(q76Ans);
     await page.locator('[data-check-writing="76"]').click();
     assert.equal(await page.locator('[data-q-num="76"] [data-q-feedback]').getAttribute("data-q-feedback"), "right");
 
-    // Reload and confirm answer persists
+    await page.locator('[data-q-num="77"] .char-box').fill("错");
+    await page.locator('[data-q-num="77"] .char-box').press("Enter");
+    assert.equal(await page.locator('[data-q-num="77"] [data-q-feedback]').getAttribute("data-q-feedback"), "wrong");
+
+    // Reload and confirm workspace answer persists
     await page.reload({ waitUntil: "load" });
     await page.locator('[data-sec-tab="writing"]').click();
     assert.equal(await page.locator('[data-q-num="76"] .char-box').inputValue(), q76Ans);
     if (outDir) await page.screenshot({ path: path.join(outDir, "exam-mobile-hsk3.png"), animations: "disabled" });
 
-    results.push("mobileAndPersistence: 390px zero overflow, H31001 char_input grading, reload persistence");
+    // Re-solve Q77 inside Review Notebook and confirm persistence across reload
+    await page.locator('[data-area="review"]').click();
+    await page.locator('[data-q-num="77"] .char-box').waitFor();
+    await page.locator('[data-q-num="77"] .char-box').fill(q77Ans);
+    await page.locator('[data-q-num="77"] .char-box').press("Enter");
+    assert.equal(await page.locator('[data-q-num="77"] [data-q-feedback]').getAttribute("data-q-feedback"), "right");
+    await page.reload({ waitUntil: "load" });
+    assert.equal(await page.locator('[data-q-num="77"] .char-box').inputValue(), q77Ans);
+
+    results.push("mobileAndPersistence: 390px zero overflow, H31001 char_input grading, Review Notebook writing persistence");
   } finally {
     await context.close();
   }
