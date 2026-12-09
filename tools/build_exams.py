@@ -2184,6 +2184,8 @@ def main():
 
     total_qs = sum(s["totalQuestions"] for s, _ in manifest_sets)
     print(f"Built {len(manifest_sets)} sets ({total_qs} questions total).")
+    import clean_exam_sets
+    clean_exam_sets.main()
     if all_issues:
         print(f"VALIDATION ISSUES ({len(all_issues)}):")
         for iss in all_issues[:60]:

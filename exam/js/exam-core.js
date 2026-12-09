@@ -218,13 +218,59 @@
     return String(m).padStart(2, "0") + ":" + String(rem).padStart(2, "0");
   }
 
+  function isPlainObj(v) {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+  }
+
   function sanitizeProgress(raw) {
-    var obj = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    var obj = isPlainObj(raw) ? raw : {};
     var level = Number(obj.level);
     if (!Number.isInteger(level) || level < 1 || level > 6) level = 1;
-    var completed = obj.completed && typeof obj.completed === "object" && !Array.isArray(obj.completed) ? obj.completed : {};
-    var sessions = obj.sessions && typeof obj.sessions === "object" && !Array.isArray(obj.sessions) ? obj.sessions : {};
-    var mistakes = obj.mistakes && typeof obj.mistakes === "object" && !Array.isArray(obj.mistakes) ? obj.mistakes : {};
+
+    var rawCompleted = isPlainObj(obj.completed) ? obj.completed : {};
+    var completed = {};
+    Object.keys(rawCompleted).forEach(function (k) {
+      var c = rawCompleted[k];
+      if (!isPlainObj(c)) return;
+      var best = Number(c.bestScore);
+      var maxS = Number(c.maxScore);
+      if (!Number.isFinite(best) || !Number.isFinite(maxS) || maxS <= 0) return;
+      completed[k] = {
+        bestScore: best,
+        lastScore: Number.isFinite(Number(c.lastScore)) ? Number(c.lastScore) : best,
+        maxScore: maxS,
+        passed: !!c.passed,
+        completedAt: Number.isFinite(Number(c.completedAt)) ? Number(c.completedAt) : 0
+      };
+    });
+
+    var rawSessions = isPlainObj(obj.sessions) ? obj.sessions : {};
+    var sessions = {};
+    Object.keys(rawSessions).forEach(function (k) {
+      var s = rawSessions[k];
+      if (!isPlainObj(s)) return;
+      sessions[k] = {
+        responses: isPlainObj(s.responses) ? s.responses : {},
+        checked: isPlainObj(s.checked) ? s.checked : {},
+        flagged: isPlainObj(s.flagged) ? s.flagged : {},
+        submitted: !!s.submitted,
+        remainingSec: Number.isFinite(Number(s.remainingSec)) && Number(s.remainingSec) >= 0 ? Number(s.remainingSec) : 0
+      };
+    });
+
+    var rawMistakes = isPlainObj(obj.mistakes) ? obj.mistakes : {};
+    var mistakes = {};
+    Object.keys(rawMistakes).forEach(function (k) {
+      var m = rawMistakes[k];
+      if (!isPlainObj(m) || typeof m.setId !== "string" || !Number.isInteger(m.q) || !Number.isInteger(m.level)) return;
+      mistakes[k] = {
+        setId: m.setId,
+        q: m.q,
+        level: m.level,
+        at: Number.isFinite(Number(m.at)) ? Number(m.at) : 0
+      };
+    });
+
     return {
       level: level,
       activeSetId: typeof obj.activeSetId === "string" ? obj.activeSetId : "",

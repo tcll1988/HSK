@@ -1,5 +1,5 @@
 window.HSK_EXAM_MANIFEST = {
-  "version": "20261126-v3",
+  "version": "20261126-v4",
   "sets": [
     {
       "id": "H10000",

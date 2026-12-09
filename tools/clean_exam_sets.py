@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SETS_DIR = ROOT / "exam/data/sets"
 MANIFEST_PATH = ROOT / "exam/data/manifest.js"
-VERSION = "20261126-v3"
+VERSION = "20261126-v4"
 
 # Exact restoration map for the 15 OCR-corrupted blanks in 2013 scanned HSK 5 sets
 HSK5_BLANK_FIXES = {
@@ -118,6 +118,10 @@ def strip_footers_and_typos(text: str, level: int, is_Ruby_level: bool = False) 
         s = re.sub(r"(?<=[，。！？：])[ \t]+(?=[\u4e00-\u9fff])", "", s)
         s = re.sub(r"(?<=\d)[ \t]+(?=[\u4e00-\u9fff])", "", s)
         s = re.sub(r"(?<=[\u4e00-\u9fff])[ \t]+(?=\d)", "", s)
+
+    # 6. Normalize dialogue speaker colons ("A :..." -> "A：...") and place speaker turns on clean lines
+    s = re.sub(r"(^|\n|(?<=[。！？？”）]))[ \t]*([AB男女]|问)[ \t]*:[ \t]*", r"\1\2：", s)
+    s = re.sub(r"(?<=[。！？？”）])[ \t]*(?=(?:[男女AB]|问)：)", "\n", s)
 
     return s.strip()
 

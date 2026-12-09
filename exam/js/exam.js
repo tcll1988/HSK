@@ -259,7 +259,7 @@
     if (repEl) repEl.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function openSet(setId, mode) {
+  function openSet(setId, mode, targetQ) {
     var meta = setsById.get(setId);
     if (!meta) return;
     stopTimers();
@@ -282,10 +282,13 @@
       if (activeSetId !== setId) return;
       activeSetData = data;
       loadingSet = false;
+      var sess = getSession(data, activeMode);
       if (data.hasAudio && data.audio) {
         if (!examAudio.src || examAudio.getAttribute("data-src-id") !== data.id) {
           examAudio.src = data.audio + "?v=" + encodeURIComponent(manifest.version || "1");
           examAudio.setAttribute("data-src-id", data.id);
+        } else if (activeMode === "mock" && !sess.submitted) {
+          try { examAudio.currentTime = 0; } catch (e) {}
         }
         examAudio.playbackRate = prefs.speed;
       } else {
@@ -294,7 +297,12 @@
       }
       render();
       if (activeMode === "mock") startMockTimer();
-      window.scrollTo(0, 0);
+      if (targetQ) {
+        var qNode = document.getElementById("q-" + data.id + "-" + targetQ);
+        if (qNode) qNode.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        window.scrollTo(0, 0);
+      }
     }).catch(function (err) {
       loadingSet = false;
       loadError = err.message || "読み込みエラー";
@@ -700,7 +708,21 @@
   /* Sticky Audio Bar */
   function renderAudioBar(setObj) {
     if (!setObj.hasAudio || !setObj.audio) {
-      return el("div", "audio-missing-note", "このセットは音声ファイル未収録のため、読解・作文パートの演習およびリスニング選択肢の確認にご利用ください。");
+      var missBox = el("div", "audio-missing-note");
+      missBox.appendChild(el("span", null, "このセットは音声ファイル未収録のため、読解・作文パートの演習およびリスニング選択肢の確認にご利用ください。"));
+      if (!setObj.hasTranscript && activeSection === "all") {
+        var jumpRead = el("button", "btn-secondary", "読解パートを開く →");
+        jumpRead.type = "button";
+        jumpRead.style.minHeight = "34px";
+        jumpRead.style.padding = "4px 10px";
+        jumpRead.style.fontSize = ".78rem";
+        jumpRead.addEventListener("click", function () {
+          activeSection = "reading";
+          render();
+        });
+        missBox.appendChild(jumpRead);
+      }
+      return missBox;
     }
     var bar = el("div", "audio-bar");
     bar.setAttribute("data-audio-bar", "");
@@ -873,13 +895,18 @@
     }
     top.appendChild(leftBadges);
 
-    function persistOnly() {
+    function saveOnly() {
       if (opts.onSync) opts.onSync();
       saveProgress();
     }
 
+    function persistOnly() {
+      saveOnly();
+      refreshWorkspaceCounters();
+    }
+
     function persistAndUpdate() {
-      persistOnly();
+      saveOnly();
       if (opts.onUpdate) opts.onUpdate(card);
       else replaceQuestionCard(card, setObj, q, sess, opts);
     }
@@ -894,6 +921,19 @@
       });
       top.appendChild(flagBtn);
     } else {
+      var revActs = el("div", "set-badges");
+      var openInSetBtn = el(
+        "button",
+        "btn-ghost",
+        q.section === "listening" && setObj.hasAudio ? "🎧 セットで音声と解く" : "↗ セットで開く"
+      );
+      openInSetBtn.type = "button";
+      openInSetBtn.setAttribute("data-open-from-review", setObj.id + ":" + q.n);
+      openInSetBtn.addEventListener("click", function () {
+        openSet(setObj.id, "practice", q.n);
+      });
+      revActs.appendChild(openInSetBtn);
+
       var removeBtn = el("button", "btn-secondary", "✓ 復習リストから外す");
       removeBtn.type = "button";
       removeBtn.setAttribute("data-clear-mistake", setObj.id + ":" + q.n);
@@ -902,7 +942,8 @@
         saveProgress();
         render();
       });
-      top.appendChild(removeBtn);
+      revActs.appendChild(removeBtn);
+      top.appendChild(revActs);
     }
     card.appendChild(top);
 
@@ -1065,14 +1106,44 @@
         persistAndUpdate();
       };
 
+      var rawTokens = q.tokens || [];
+      var usedSpans = new Map();
+      if (userVal) {
+        var rem = userVal;
+        rawTokens
+          .map(function (t, i) { return { tok: t, idx: i }; })
+          .sort(function (a, b) { return b.tok.length - a.tok.length || a.idx - b.idx; })
+          .forEach(function (item) {
+            if (!item.tok) return;
+            var pos = rem.indexOf(item.tok);
+            if (pos !== -1) {
+              usedSpans.set(item.idx, [pos, pos + item.tok.length]);
+              rem = rem.slice(0, pos) + "\u0000".repeat(item.tok.length) + rem.slice(pos + item.tok.length);
+            }
+          });
+      }
+
       var bank = el("div", "scramble-bank");
-      (q.tokens || []).forEach(function (tok) {
-        var tBtn = el("button", "tile-btn", tok);
+      rawTokens.forEach(function (tok, idx) {
+        var isUsed = usedSpans.has(idx);
+        var tBtn = el("button", isUsed ? "tile-btn is-used" : "tile-btn", tok);
         tBtn.type = "button";
         tBtn.lang = "zh-CN";
+        tBtn.setAttribute("aria-pressed", isUsed ? "true" : "false");
         tBtn.addEventListener("click", function () {
           if (isMock && sess.submitted) return;
-          sess.responses[qKey] = (sess.responses[qKey] || "") + tok;
+          var curVal = sess.responses[qKey] || "";
+          if (isUsed) {
+            var span = usedSpans.get(idx);
+            if (span && curVal.slice(span[0], span[1]) === tok) {
+              sess.responses[qKey] = curVal.slice(0, span[0]) + curVal.slice(span[1]);
+            } else {
+              var p = curVal.indexOf(tok);
+              sess.responses[qKey] = p !== -1 ? curVal.slice(0, p) + curVal.slice(p + tok.length) : curVal;
+            }
+          } else {
+            sess.responses[qKey] = curVal + tok;
+          }
           sess.checked[qKey] = false;
           persistAndUpdate();
         });
@@ -1511,6 +1582,8 @@
     retryMock.type = "button";
     retryMock.setAttribute("data-retry-mock", "");
     retryMock.addEventListener("click", function () {
+      stopAllAudio();
+      try { examAudio.currentTime = 0; } catch (e) {}
       progress.sessions[sessionKey(setObj.id, "mock")] = {
         responses: {},
         checked: {},
@@ -1721,7 +1794,13 @@
 
     var revList = el("div");
     revList.style.marginTop = "18px";
-    var tempSess = progress.sessions["__review__:" + level] || { responses: {}, checked: {}, flagged: {} };
+    var tempSess = progress.sessions["__review__:" + level];
+    if (!tempSess || typeof tempSess !== "object") {
+      tempSess = { responses: {}, checked: {}, flagged: {} };
+    }
+    if (!tempSess.responses || typeof tempSess.responses !== "object") tempSess.responses = {};
+    if (!tempSess.checked || typeof tempSess.checked !== "object") tempSess.checked = {};
+    if (!tempSess.flagged || typeof tempSess.flagged !== "object") tempSess.flagged = {};
     progress.sessions["__review__:" + level] = tempSess;
 
     items.forEach(function (m) {

@@ -54,6 +54,8 @@ test("every exam set has valid questions, valid answers, existing images, and va
   const manifest = loadManifest();
   const garbledRe = /[\u0100-\u024f\u0370-\u1fff\ufffd\ue000-\uf8ff]/;
   const footerRe = /H\s*\d{4,5}\s*(?:[-—]|力|$)|HSK\s*[（(][一二三四五六]级[）)]\s*样卷/;
+  const gluedSpeakerRe = /[。！？；][ \t\u3000]*(?:男|女|[AB])[ \t\u3000]*[：:]/;
+  const asciiSpeakerRe = /(?:^|\n)[ \t\u3000]*[AB][ \t\u3000]*:[ \t\u3000]*/;
   let audioSets = 0;
   let checkedImages = 0;
   let pinyinACount = 0;
@@ -62,6 +64,8 @@ test("every exam set has valid questions, valid answers, existing images, and va
     if (!val) return;
     assert.ok(!garbledRe.test(val), label + " contains garbled text: " + val.slice(0, 40));
     assert.ok(!footerRe.test(val), label + " contains leaked PDF footer: " + val.slice(-40));
+    assert.ok(!gluedSpeakerRe.test(val), label + " contains glued same-line dialogue speaker: " + val);
+    assert.ok(!asciiSpeakerRe.test(val), label + " contains ASCII colon speaker prefix: " + val);
   }
 
   for (const meta of manifest.sets) {
@@ -107,6 +111,7 @@ test("every exam set has valid questions, valid answers, existing images, and va
     s.questions.forEach((q, idx) => {
       assert.equal(q.n, idx + 1, meta.id + " sequential question number");
       assertCleanText(q.prompt, meta.id + " Q" + q.n + " prompt");
+      assertCleanText(q.question, meta.id + " Q" + q.n + " question");
       assertCleanText(q.passage, meta.id + " Q" + q.n + " passage");
       assertCleanText(q.transcript, meta.id + " Q" + q.n + " transcript");
       assertCleanText(q.answer, meta.id + " Q" + q.n + " answer");
@@ -118,6 +123,31 @@ test("every exam set has valid questions, valid answers, existing images, and va
       if (q.pinyinHint && q.pinyinHint.includes("ā")) pinyinACount += 1;
       if (q.section === "listening" && meta.hasTranscript) {
         assert.ok(q.transcript && q.transcript.trim().length > 0, meta.id + " Q" + q.n + " missing transcript");
+      }
+      if ((s.level === 3 && q.n >= 11 && q.n <= 20) || (s.level === 4 && q.n >= 1 && q.n <= 10)) {
+        assert.ok(
+          (q.prompt && q.prompt.trim().length > 0) || (q.question && q.question.trim().length > 0),
+          meta.id + " Q" + q.n + " listening TF statement missing"
+        );
+      }
+      if (
+        (s.level === 1 && ((q.n >= 1 && q.n <= 5) || (q.n >= 21 && q.n <= 25))) ||
+        (s.level === 2 && q.n >= 1 && q.n <= 10) ||
+        (s.level === 4 && q.n >= 96 && q.n <= 100) ||
+        (s.level === 5 && q.n === 100)
+      ) {
+        assert.ok(q.image && q.image.length > 0, meta.id + " Q" + q.n + " required question image missing");
+      }
+      if (s.level === 1 && q.n >= 6 && q.n <= 10) {
+        assert.ok(q.options.every((o) => o.image && o.image.length > 0), meta.id + " Q" + q.n + " required option images missing");
+      }
+      if (
+        (s.level === 1 && ((q.n >= 11 && q.n <= 15) || (q.n >= 26 && q.n <= 30))) ||
+        (s.level === 2 && ((q.n >= 11 && q.n <= 20) || (q.n >= 36 && q.n <= 40))) ||
+        (s.level === 3 && q.n >= 1 && q.n <= 10)
+      ) {
+        const g = groups.get(q.groupId);
+        assert.ok(g && Array.isArray(g.pool) && g.pool.every((p) => p.image && p.image.length > 0), meta.id + " Q" + q.n + " required pool images missing");
       }
       if (q.section === "reading") {
         const g = groups.get(q.groupId);
@@ -235,6 +265,21 @@ test("exam-core scoreExam computes official HSK 200-pt (L1-2) and 300-pt (L3-6) 
   assert.equal(r4.passLine, 180);
   assert.ok(r4.totalScaled >= 160 && r4.totalScaled < 300);
   assert.ok(r4.wrongNumbers.includes(76));
+
+  const cleaned = examCore.sanitizeProgress({
+    level: 99,
+    completed: { H10901: true, H41001: { bestScore: 240, maxScore: 300, passed: true } },
+    sessions: { bad: "str", partial: { submitted: 1, remainingSec: -5 } },
+    mistakes: { bad: { setId: 123 }, "H10901:21": { setId: "H10901", q: 21, level: 1 } }
+  });
+  assert.equal(cleaned.level, 1);
+  assert.equal(cleaned.completed.H10901, undefined);
+  assert.equal(cleaned.completed.H41001.bestScore, 240);
+  assert.equal(cleaned.sessions.bad, undefined);
+  assert.deepEqual(cleaned.sessions.partial.responses, {});
+  assert.equal(cleaned.sessions.partial.remainingSec, 0);
+  assert.equal(cleaned.mistakes.bad, undefined);
+  assert.equal(cleaned.mistakes["H10901:21"].q, 21);
 });
 
 test("exam-core vocab lookup segments Chinese exam text and builds Japanese wrong-answer explanations", () => {

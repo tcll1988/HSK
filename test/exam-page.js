@@ -91,8 +91,9 @@ async function practiceAndVocabCase(browser) {
     assert.ok((await page.locator("#vocab-drawer").innerText()).includes("HSK"));
     if (outDir) await page.screenshot({ path: path.join(outDir, "exam-practice-hsk1.png"), animations: "disabled" });
 
-    // Open Review Notebook and verify Q21 is recorded and removable
+    // Open Review Notebook and verify Q21 is recorded, has open-in-set action, and is removable
     await page.locator('[data-area="review"]').click();
+    await page.locator('[data-open-from-review="H10901:21"]').waitFor();
     await page.locator('[data-clear-mistake="H10901:21"]').waitFor();
     await page.locator('[data-clear-mistake="H10901:21"]').click();
     assert.equal(await page.locator('[data-clear-mistake="H10901:21"]').count(), 0);
@@ -117,10 +118,19 @@ async function mockAndWritingCase(browser) {
       await page.locator('[data-q-num="56"] [data-order-clause="' + ch + '"]').click();
     }
 
-    // Switch to writing and type answer for Q86
+    // Switch to writing, test scramble tile toggle (.is-used), and type answer for Q86
     await page.locator('[data-sec-tab="writing"]').click();
+    const firstTile = page.locator('[data-q-num="86"] .tile-btn').first();
+    await firstTile.click();
+    assert.equal(await page.locator('[data-q-num="86"] .tile-btn').first().getAttribute("aria-pressed"), "true");
+    assert.ok((await page.locator("[data-workspace-status]").innerText()).includes("解答済み 2 / 100 問"));
+    await page.locator('[data-q-num="86"] .tile-btn').first().click();
+    assert.equal(await page.locator('[data-q-num="86"] .tile-btn').first().getAttribute("aria-pressed"), "false");
+    assert.ok((await page.locator("[data-workspace-status]").innerText()).includes("解答済み 1 / 100 問"));
+
     const q86Ans = await page.evaluate(() => window.HSK_EXAM_PAGE.currentSet().questions[85].answer);
     await page.locator('[data-q-num="86"] .zh-input').fill(q86Ans);
+    assert.ok((await page.locator("[data-workspace-status]").innerText()).includes("解答済み 2 / 100 問"));
 
     // Submit mock exam and confirm scaled 300-point score report appears
     await page.locator("[data-submit-mock]").click();
@@ -174,9 +184,10 @@ async function mobileAndPersistenceCase(browser) {
     assert.equal(await page.locator('[data-q-num="76"] .char-box').inputValue(), q76Ans);
     if (outDir) await page.screenshot({ path: path.join(outDir, "exam-mobile-hsk3.png"), animations: "disabled" });
 
-    // Re-solve Q77 inside Review Notebook and confirm persistence across reload
+    // Re-solve Q77 inside Review Notebook and confirm persistence + zero overflow across reload
     await page.locator('[data-area="review"]').click();
     await page.locator('[data-q-num="77"] .char-box').waitFor();
+    await noOverflow(page);
     await page.locator('[data-q-num="77"] .char-box').fill(q77Ans);
     await page.locator('[data-q-num="77"] .char-box').press("Enter");
     assert.equal(await page.locator('[data-q-num="77"] [data-q-feedback]').getAttribute("data-q-feedback"), "right");
