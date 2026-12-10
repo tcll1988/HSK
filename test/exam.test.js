@@ -325,3 +325,94 @@ test("exam/index.html references existing shared site files and exam assets", ()
     assert.ok(fs.existsSync(path.resolve(examDir, rel)), "missing file " + rel);
   }
 });
+
+test("listening audio cues give every part and question of the 48 audio sets a clip inside its part", () => {
+  const manifest = loadManifest();
+  let audioSets = 0;
+  let clips = 0;
+  for (const meta of manifest.sets) {
+    const s = loadSet(meta.id);
+    if (!s.hasAudio) {
+      assert.equal(s.audioCues, undefined, meta.id + " has cues but no audio");
+      continue;
+    }
+    audioSets += 1;
+    const cues = s.audioCues;
+    assert.ok(cues && cues.v === 1, meta.id + " audioCues missing");
+    const listening = s.sections.find((sec) => sec.key === "listening");
+    const groups = cues.groups || [];
+    const groupOf = new Map();
+    for (const g of groups) {
+      assert.ok(s.level >= 4 && g.length >= 2, meta.id + " unexpected passage group " + g);
+      for (const n of g) groupOf.set(n, g);
+    }
+    let prevPartEnd = 0;
+    let prevOwnStart = -1;
+    for (const pt of listening.parts) {
+      const pr = cues.parts[String(pt.part)];
+      assert.ok(Array.isArray(pr) && pr[0] >= prevPartEnd && pr[0] < pr[1], meta.id + " part " + pt.part);
+      assert.ok(pr[1] <= s.audioDuration + 1, meta.id + " part " + pt.part + " ends after the audio");
+      prevPartEnd = pr[1];
+      for (let n = pt.range[0]; n <= pt.range[1]; n += 1) {
+        const rs = cues.questions[String(n)];
+        const label = meta.id + " Q" + n;
+        assert.ok(Array.isArray(rs) && rs.length >= 1 && rs.length <= 2, label + " ranges");
+        for (const [a, b] of rs) {
+          assert.ok(a >= pr[0] - 0.05 && b <= pr[1] + 0.05 && b - a >= 1, label + " range " + a + "-" + b);
+        }
+        const own = rs[rs.length - 1];
+        assert.ok(own[0] > prevOwnStart, label + " starts before the previous question");
+        prevOwnStart = own[0];
+        const g = groupOf.get(n);
+        if (rs.length === 2) {
+          assert.ok(g && g[0] !== n, label + " has a passage range but is not a later question of a group");
+          assert.equal(rs[0][0], cues.questions[String(g[0])][0][0], label + " passage starts with its group");
+          assert.ok(rs[0][1] < rs[1][0], label + " passage must come before the question");
+        } else {
+          assert.ok(!g || g[0] === n, label + " is missing its passage range");
+        }
+        assert.ok(cues.timeline.some((e) => e[2].includes(n)), label + " is not in the timeline");
+        clips += 1;
+      }
+    }
+    for (let i = 1; i < cues.timeline.length; i += 1) {
+      assert.ok(cues.timeline[i][0] >= cues.timeline[i - 1][1] - 0.01, meta.id + " timeline overlaps");
+    }
+    // Shared-passage questions carry the passage in their transcript (问（n）：…).
+    for (const q of s.questions.filter((x) => x.section === "listening")) {
+      const t = q.transcript || "";
+      assert.ok(!/第\s*\d+\s*[到至]\s*\d+\s*题是根据/.test(t) && !/现在开始第[^\n]*$/.test(t), meta.id + " Q" + q.n + " transcript holds the next group's passage");
+      if (t && groupOf.has(q.n)) assert.ok(t.includes("问（" + q.n + "）"), meta.id + " Q" + q.n + " transcript lacks its passage question");
+    }
+  }
+  assert.equal(audioSets, 48);
+  assert.equal(clips, 1960);
+});
+
+test("exam-core clip helpers play a shared passage then the question and find the question being read", () => {
+  const s = loadSet("H51001");
+  const plain = (x) => JSON.parse(JSON.stringify(x)); // arrays from the vm context
+  assert.deepEqual(plain(examCore.audioCueGroup(s, 32)), [31, 32]);
+  assert.equal(examCore.audioCueGroup(s, 21), null);
+  const part2 = examCore.audioCueRanges(s, "part", 2);
+  assert.equal(part2.length, 1);
+  const q31 = examCore.audioCueRanges(s, "q", 31);
+  const q32 = examCore.audioCueRanges(s, "q", 32);
+  assert.equal(q31.length, 1);
+  assert.equal(q32.length, 2);
+  assert.equal(q32[0][0], q31[0][0]);
+  assert.ok(Math.abs(examCore.rangesDuration(q32) - (q32[0][1] - q32[0][0] + q32[1][1] - q32[1][0])) < 1e-9);
+
+  assert.deepEqual(examCore.clipStep(q32, 0, q32[0][0] + 5), { action: "continue", idx: 0 });
+  assert.deepEqual(examCore.clipStep(q32, 0, q32[0][1]), { action: "jump", idx: 1, seekTo: q32[1][0] });
+  assert.deepEqual(examCore.clipStep(q32, 1, q32[1][1] + 0.1), { action: "end" });
+  assert.deepEqual(examCore.clipStep(q32, 1, q32[1][0] - 30), { action: "detach" });
+
+  assert.deepEqual(plain(examCore.questionsAtTime(s, q32[0][0] + 10)), [31, 32]);
+  assert.deepEqual(plain(examCore.questionsAtTime(s, q32[1][0] + 1)), [32]);
+  assert.deepEqual(plain(examCore.questionsAtTime(s, examCore.audioCueRanges(s, "part", 1)[0][0] + 1)), []);
+  assert.deepEqual(plain(examCore.questionsAtTime(s, -1)), []);
+
+  assert.equal(examCore.audioCueRanges(loadSet("H21112"), "q", 1), null);
+  assert.equal(examCore.audioCueRanges(s, "q", 99), null);
+});

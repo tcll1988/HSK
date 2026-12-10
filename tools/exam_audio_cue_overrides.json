@@ -1,0 +1,3 @@
+{
+  "_README": "Manual corrections for tools/build_exam_audio_cues.py. Example: {\"H60000\": {\"questions\": {\"16\": [[600.2, 782.0]]}, \"parts\": {\"2\": [590.0, 1320.5]}}}. Times are seconds from the start of exam/audio/<SET_ID>.mp3. A question may have two ranges: the shared passage, then its own question."
+}

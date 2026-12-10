@@ -55,6 +55,198 @@
   wordAudio.setAttribute("data-word-audio", "");
   document.body.appendChild(wordAudio);
 
+  /* Listening clips: play one part or one question of the set's MP3 (setObj.audioCues).
+     The clip stops by itself; for a shared passage it plays the passage, then the question. */
+  var clip = null; // { setId, key, ranges, idx, armed, seekAt, tries }
+  var clipRaf = 0;
+  var highlightKey = "";
+
+  function clipKey(setId, kind, key) {
+    return setId + ":" + (kind === "part" ? "p" : "q") + key;
+  }
+
+  function ensureSetAudio(setObj) {
+    if (examAudio.getAttribute("data-src-id") !== setObj.id) {
+      examAudio.src = setObj.audio + "?v=" + encodeURIComponent(manifest.version || "1");
+      examAudio.setAttribute("data-src-id", setObj.id);
+    }
+  }
+
+  function seekExamAudio(t) {
+    if (examAudio.readyState >= 1) {
+      try { examAudio.currentTime = t; } catch (e) {}
+      return;
+    }
+    // Not loaded yet: stay silent until the first seek has happened.
+    examAudio.muted = true;
+    var unmuted = false;
+    var unmute = function () {
+      if (unmuted) return;
+      unmuted = true;
+      examAudio.removeEventListener("seeked", unmute);
+      examAudio.muted = false;
+    };
+    var onMeta = function () {
+      examAudio.removeEventListener("loadedmetadata", onMeta);
+      examAudio.addEventListener("seeked", unmute);
+      try { examAudio.currentTime = t; } catch (e) { unmute(); }
+      setTimeout(unmute, 1500);
+    };
+    examAudio.addEventListener("loadedmetadata", onMeta);
+  }
+
+  function startClip(setObj, kind, key) {
+    var ranges = window.HSK_EXAM.audioCueRanges(setObj, kind, key);
+    if (!ranges) return;
+    var ck = clipKey(setObj.id, kind, key);
+    if (clip && clip.key === ck && !examAudio.paused) {
+      stopClip(true);
+      return;
+    }
+    try { wordAudio.pause(); } catch (e) {}
+    ensureSetAudio(setObj);
+    clip = { setId: setObj.id, key: ck, ranges: ranges, idx: 0, armed: false, seekAt: Date.now(), tries: 0 };
+    seekExamAudio(ranges[0][0]);
+    examAudio.playbackRate = prefs.speed;
+    var p = examAudio.play();
+    if (p && p.catch) {
+      p.catch(function () {
+        examAudio.muted = false;
+        updateClipUi();
+      });
+    }
+    startClipLoop();
+    updateClipUi();
+  }
+
+  function stopClip(pause) {
+    if (pause) {
+      try { examAudio.pause(); } catch (e) {}
+    }
+    clip = null;
+    stopClipLoop();
+    updateClipUi();
+  }
+
+  function clipTick() {
+    if (clip && examAudio.getAttribute("data-src-id") === clip.setId && examAudio.readyState >= 1 && !examAudio.seeking) {
+      var t = examAudio.currentTime;
+      var r = clip.ranges[clip.idx];
+      if (!clip.armed) {
+        // Wait until the jump to the start of the clip has taken effect; ask again
+        // a few times if the browser ignored it, then give up rather than play the whole file.
+        if (t >= r[0] - 0.5 && t <= r[1] + 0.5) {
+          clip.armed = true;
+        } else if (!examAudio.paused && Date.now() - clip.seekAt > 700) {
+          clip.tries += 1;
+          if (clip.tries > 4) {
+            stopClip(true);
+            return;
+          }
+          clip.seekAt = Date.now();
+          try { examAudio.currentTime = r[0]; } catch (e) {}
+        }
+      } else {
+        var step = window.HSK_EXAM.clipStep(clip.ranges, clip.idx, t);
+        if (step.action === "jump") {
+          clip.idx = step.idx;
+          clip.armed = false;
+          clip.seekAt = Date.now();
+          clip.tries = 0;
+          try { examAudio.currentTime = step.seekTo; } catch (e) {}
+        } else if (step.action === "end") {
+          stopClip(true);
+          return;
+        } else if (step.action === "detach") {
+          clip = null;
+          stopClipLoop();
+          updateClipUi();
+          return;
+        }
+      }
+    }
+    updatePlayingHighlight();
+  }
+
+  function startClipLoop() {
+    if (clipRaf || typeof requestAnimationFrame !== "function") return;
+    var loop = function () {
+      clipRaf = 0;
+      if (!clip) return;
+      clipTick();
+      if (clip && !examAudio.paused) clipRaf = requestAnimationFrame(loop);
+    };
+    clipRaf = requestAnimationFrame(loop);
+  }
+
+  function stopClipLoop() {
+    if (clipRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(clipRaf);
+    clipRaf = 0;
+  }
+
+  function updatePlayingHighlight() {
+    var srcId = examAudio.getAttribute("data-src-id");
+    var setObj = srcId ? window.HSK_EXAM_SETS[srcId] : null;
+    var show = !!setObj && !examAudio.paused && !(area === "workspace" && activeMode === "mock");
+    var nums = show ? window.HSK_EXAM.questionsAtTime(setObj, examAudio.currentTime) : [];
+    var key = nums.length ? srcId + ":" + nums.join(",") : "";
+    if (key === highlightKey) return;
+    highlightKey = key;
+    Array.prototype.forEach.call(document.querySelectorAll(".q-card.is-playing"), function (node) {
+      node.classList.remove("is-playing");
+    });
+    nums.forEach(function (n) {
+      var node = document.getElementById("q-" + srcId + "-" + n);
+      if (node) node.classList.add("is-playing");
+    });
+  }
+
+  function updateClipUi() {
+    var playing = !examAudio.paused;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-clip-key]"), function (btn) {
+      var active = !!clip && playing && clip.key === btn.getAttribute("data-clip-key");
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.textContent = active ? "■ 停止" : btn.getAttribute("data-label");
+      btn.setAttribute("aria-label", active ? "再生を止める" : btn.getAttribute("data-aria"));
+    });
+    highlightKey = null; // the page may have been redrawn
+    updatePlayingHighlight();
+  }
+
+  // Button that plays one listening part or question; null when the set has no cue for it.
+  function renderClipButton(setObj, kind, key, label, ariaLabel, note) {
+    var ranges = window.HSK_EXAM.audioCueRanges(setObj, kind, key);
+    if (!ranges) return null;
+    var wrap = el("span", "clip-ctl");
+    var btn = el("button", "clip-btn", label);
+    btn.type = "button";
+    btn.setAttribute("data-clip-key", clipKey(setObj.id, kind, key));
+    btn.setAttribute("data-label", label);
+    btn.setAttribute("data-aria", ariaLabel);
+    btn.setAttribute("aria-label", ariaLabel);
+    btn.setAttribute("aria-pressed", "false");
+    btn.addEventListener("click", function () { startClip(setObj, kind, key); });
+    wrap.appendChild(btn);
+    var len = window.HSK_EXAM.formatDurationClock(Math.round(window.HSK_EXAM.rangesDuration(ranges)));
+    wrap.appendChild(el("span", "clip-meta", note ? note + " · " + len : len));
+    return wrap;
+  }
+
+  examAudio.addEventListener("timeupdate", clipTick);
+  examAudio.addEventListener("play", function () {
+    if (clip) startClipLoop();
+    updateClipUi();
+  });
+  examAudio.addEventListener("pause", function () {
+    stopClipLoop();
+    updateClipUi();
+  });
+  examAudio.addEventListener("ended", function () {
+    if (clip) stopClip(false);
+    else updateClipUi();
+  });
+
   var app = document.getElementById("exam-app");
   var vocabDrawer = document.getElementById("vocab-drawer");
 
@@ -208,6 +400,8 @@
   }
 
   function stopAllAudio() {
+    clip = null;
+    stopClipLoop();
     try { examAudio.pause(); } catch (e) {}
     try { wordAudio.pause(); } catch (e2) {}
     if (vocabDrawer) vocabDrawer.hidden = true;
@@ -972,6 +1166,14 @@
     if (isReviewPage) {
       leftBadges.appendChild(el("span", "badge past", setObj.code + " · " + (q.section === "listening" ? "リスニング" : q.section === "reading" ? "リーディング" : "ライティング")));
     }
+    if (q.section === "listening" && !isMock) {
+      var inGroup = !!window.HSK_EXAM.audioCueGroup(setObj, q.n);
+      var qClip = renderClipButton(
+        setObj, "q", q.n, "▶ この問題の音声", "問 " + q.n + " の音声を再生",
+        inGroup ? "本文＋質問" : ""
+      );
+      if (qClip) leftBadges.appendChild(qClip);
+    }
     top.appendChild(leftBadges);
 
     function saveOnly() {
@@ -1559,6 +1761,7 @@
     var fresh = renderQuestionCard(setObj, q, sess, opts);
     oldCard.replaceWith(fresh);
     refreshWorkspaceCounters();
+    updateClipUi();
   }
 
   function refreshWorkspaceCounters() {
@@ -1833,6 +2036,17 @@
         pTop.appendChild(el("span", "part-range", "第 " + pt.range[0] + "〜" + pt.range[1] + " 問"));
         pHead.appendChild(pTop);
         pHead.appendChild(el("p", "part-instr", pt.instructionJa));
+        if (sec.key === "listening" && activeMode === "practice") {
+          var partClip = renderClipButton(
+            setObj, "part", pt.part, "▶ このパートを再生",
+            pt.titleZh + "（第 " + pt.range[0] + "〜" + pt.range[1] + " 問）の音声を再生",
+            "説明から最後の問題まで"
+          );
+          if (partClip) {
+            partClip.classList.add("is-part");
+            pHead.appendChild(partClip);
+          }
+        }
         pBlock.appendChild(pHead);
 
         var groupByStart = new Map();
@@ -1978,6 +2192,7 @@
     layout.appendChild(content);
     app.appendChild(layout);
     app.appendChild(renderSecondaryGames());
+    updateClipUi();
   }
 
   // Expose automation/test API matching window.HSK_PAGE pattern

@@ -200,6 +200,86 @@ async function mobileAndPersistenceCase(browser) {
   }
 }
 
+// 5. Listening clips: play one part / one question, shared passage then question, highlight, review notebook
+async function listeningClipsCase(browser) {
+  const { context, page } = await newPage(browser, { width: 390, height: 844 });
+  const audioState = () => page.evaluate(() => {
+    const a = document.querySelector("[data-exam-audio]");
+    return { t: a.currentTime, paused: a.paused, src: a.getAttribute("data-src-id") };
+  });
+  const playingCards = () => page.locator(".q-card.is-playing").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-q-num")));
+  try {
+    await page.goto(examUrl + "?set=H51001&mode=practice", { waitUntil: "load" });
+    await page.locator('[data-q-num="32"]').waitFor();
+    assert.equal(await page.locator('[data-clip-key^="H51001:p"]').count(), 2, "one button per listening part");
+    assert.equal(await page.locator('[data-clip-key^="H51001:q"]').count(), 45, "one button per listening question");
+    await noOverflow(page);
+    const cues = await page.evaluate(() => window.HSK_EXAM_PAGE.currentSet().audioCues);
+    const q32 = cues.questions["32"];
+    assert.equal(q32.length, 2, "Q32 plays the shared passage, then its question");
+
+    // Q32: starts at the passage, jumps over Q31's question to Q32's question, then stops.
+    const q32Btn = page.locator('[data-clip-key="H51001:q32"]');
+    await q32Btn.scrollIntoViewIfNeeded();
+    await q32Btn.click();
+    await page.waitForFunction(() => !document.querySelector("[data-exam-audio]").paused);
+    let st = await audioState();
+    assert.ok(st.t >= q32[0][0] - 0.5 && st.t <= q32[0][0] + 3, "clip starts at the passage: " + st.t);
+    assert.equal(await q32Btn.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await playingCards(), ["31", "32"], "the passage belongs to Q31 and Q32");
+    if (outDir) await page.screenshot({ path: path.join(outDir, "exam-clip-hsk5-passage.png"), animations: "disabled" });
+
+    await page.evaluate((t) => { document.querySelector("[data-exam-audio]").currentTime = t; }, q32[0][1] - 0.4);
+    await page.waitForFunction((start) => document.querySelector("[data-exam-audio]").currentTime >= start - 0.05, q32[1][0], { timeout: 5000 });
+    st = await audioState();
+    assert.ok(st.t < q32[1][1], "jumped to Q32's own question: " + st.t);
+    assert.deepEqual(await playingCards(), ["32"]);
+
+    await page.evaluate((t) => { document.querySelector("[data-exam-audio]").currentTime = t; }, q32[1][1] - 0.4);
+    await page.waitForFunction(() => document.querySelector("[data-exam-audio]").paused, null, { timeout: 5000 });
+    st = await audioState();
+    assert.ok(st.t <= q32[1][1] + 0.6, "clip stops at the end of Q32: " + st.t);
+    assert.equal(await q32Btn.getAttribute("aria-pressed"), "false");
+    assert.equal(await q32Btn.innerText(), "▶ この問題の音声");
+
+    // Part 2: starts at the part instructions; pressing again stops it.
+    const partBtn = page.locator('[data-clip-key="H51001:p2"]');
+    await partBtn.scrollIntoViewIfNeeded();
+    await partBtn.click();
+    await page.waitForFunction(() => !document.querySelector("[data-exam-audio]").paused);
+    st = await audioState();
+    assert.ok(Math.abs(st.t - cues.parts["2"][0]) < 3, "part starts at its instructions: " + st.t);
+    assert.equal(await partBtn.innerText(), "■ 停止");
+    if (outDir) await page.screenshot({ path: path.join(outDir, "exam-clip-hsk5-part.png"), animations: "disabled" });
+    await partBtn.click();
+    await page.waitForFunction(() => document.querySelector("[data-exam-audio]").paused);
+    assert.equal(await partBtn.innerText(), "▶ このパートを再生");
+
+    // A wrong listening answer goes to the review notebook, which can play that question.
+    const q2Ans = await page.evaluate(() => window.HSK_EXAM_PAGE.currentSet().questions[1].answer);
+    const q2Wrong = ["A", "B", "C", "D"].find((k) => k !== q2Ans);
+    await page.locator('[data-q-num="2"] [data-choice="' + q2Wrong + '"]').click();
+    await page.locator('[data-area="review"]').click();
+    const revBtn = page.locator('[data-clip-key="H51001:q2"]');
+    await revBtn.waitFor();
+    await revBtn.click();
+    await page.waitForFunction(() => !document.querySelector("[data-exam-audio]").paused);
+    st = await audioState();
+    assert.equal(st.src, "H51001");
+    assert.ok(Math.abs(st.t - cues.questions["2"][0][0]) < 3, "review plays Q2: " + st.t);
+    await revBtn.click();
+
+    // The timed mock exam keeps the exam's continuous audio only.
+    await page.goto(examUrl + "?set=H51001&mode=mock", { waitUntil: "load" });
+    await page.locator('[data-q-num="1"]').waitFor();
+    assert.equal(await page.locator("[data-clip-key]").count(), 0, "no clip buttons in the mock exam");
+
+    results.push("listeningClips: H51001 part and question clips, passage -> question jump, auto stop, highlight, review notebook, none in mock");
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   if (outDir) fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch({
@@ -210,6 +290,7 @@ async function main() {
     await practiceAndVocabCase(browser);
     await mockAndWritingCase(browser);
     await mobileAndPersistenceCase(browser);
+    await listeningClipsCase(browser);
   } finally {
     await browser.close();
   }

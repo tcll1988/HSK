@@ -1277,6 +1277,62 @@ summary:focus-visible,
   background: var(--warn-bg);
 }
 
+/* Listening clips: 「▶ このパートを再生」「▶ この問題の音声」 */
+.clip-ctl {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.clip-btn {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--aux);
+  border-radius: 8px;
+  color: var(--aux);
+  background: var(--aux-soft);
+  font-size: .84rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.clip-btn:hover {
+  background: #E1E7F5;
+}
+
+.clip-btn.is-active,
+.clip-btn.is-active:hover {
+  color: var(--aux-ink);
+  background: var(--aux);
+}
+
+.clip-meta {
+  color: var(--muted);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.part-head .clip-ctl {
+  margin-top: 10px;
+}
+
+.q-card.is-playing {
+  border-color: var(--aux);
+  box-shadow: 0 0 0 3px var(--aux-soft);
+}
+
+.q-card.is-playing .q-num {
+  color: var(--aux-ink);
+  background: var(--aux);
+}
+
+.q-card.is-playing .q-num::after {
+  content: "♪";
+  margin-left: 4px;
+}
+
 .zh-block {
   max-width: 68ch;
   font-family: var(--zh-font);

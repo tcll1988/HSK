@@ -490,7 +490,75 @@
     };
   }
 
+  /* Listening clips (setObj.audioCues, made by tools/build_exam_audio_cues.py).
+     Times are seconds in the set's MP3. A question in a shared-passage group can
+     have two ranges: the passage, then its own question. */
+  function audioCueRanges(setObj, kind, key) {
+    var cues = setObj && setObj.hasAudio ? setObj.audioCues : null;
+    if (!cues) return null;
+    var raw = kind === "part" ? [(cues.parts || {})[String(key)]] : (cues.questions || {})[String(key)];
+    if (!Array.isArray(raw)) return null;
+    var out = [];
+    raw.forEach(function (r) {
+      if (Array.isArray(r) && isFinite(r[0]) && isFinite(r[1]) && r[1] > r[0] && r[0] >= 0) {
+        out.push([Number(r[0]), Number(r[1])]);
+      }
+    });
+    return out.length ? out : null;
+  }
+
+  function rangesDuration(ranges) {
+    return (ranges || []).reduce(function (acc, r) { return acc + Math.max(0, r[1] - r[0]); }, 0);
+  }
+
+  function audioCueGroup(setObj, qNum) {
+    var groups = setObj && setObj.audioCues && setObj.audioCues.groups;
+    if (!Array.isArray(groups)) return null;
+    for (var i = 0; i < groups.length; i += 1) {
+      if (Array.isArray(groups[i]) && groups[i].indexOf(qNum) !== -1) return groups[i].slice();
+    }
+    return null;
+  }
+
+  // Question numbers being read at time t (empty during instructions and between parts).
+  function questionsAtTime(setObj, t) {
+    var tl = setObj && setObj.audioCues && setObj.audioCues.timeline;
+    if (!Array.isArray(tl) || !tl.length || !(t >= 0)) return [];
+    var lo = 0;
+    var hi = tl.length - 1;
+    var found = -1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (tl[mid][0] <= t) {
+        found = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (found < 0 || t >= tl[found][1]) return [];
+    return tl[found][2].slice();
+  }
+
+  // What the player should do at time t while playing ranges[idx]:
+  // keep going, jump to the next range, stop, or let go (the listener moved elsewhere).
+  function clipStep(ranges, idx, t) {
+    var r = ranges && ranges[idx];
+    if (!r) return { action: "end" };
+    if (t < r[0] - 1.5 || t > r[1] + 1.5) return { action: "detach" };
+    if (t >= r[1] - 0.03) {
+      if (idx + 1 < ranges.length) return { action: "jump", idx: idx + 1, seekTo: ranges[idx + 1][0] };
+      return { action: "end" };
+    }
+    return { action: "continue", idx: idx };
+  }
+
   return {
+    audioCueRanges: audioCueRanges,
+    audioCueGroup: audioCueGroup,
+    rangesDuration: rangesDuration,
+    questionsAtTime: questionsAtTime,
+    clipStep: clipStep,
     normalizeChineseSentence: normalizeChineseSentence,
     countChineseChars: countChineseChars,
     isAnswered: isAnswered,

@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SETS_DIR = ROOT / "exam/data/sets"
 MANIFEST_PATH = ROOT / "exam/data/manifest.js"
-VERSION = "20261126-v4"
+VERSION = "20261210-cues1"
 
 # Exact restoration map for the 15 OCR-corrupted blanks in 2013 scanned HSK 5 sets
 HSK5_BLANK_FIXES = {
@@ -152,6 +152,34 @@ def fix_leading_number_pinyin(zh: str, py: str) -> str:
     return py.strip()
 
 
+GROUP_PASSAGE_RE = re.compile(r"\n第\s*(\d+)\s*[到至]\s*(\d+)\s*题是根据下面一段(?:对话|话|采访)[：:]\s*\n")
+TRAILING_ANNOUNCEMENT_RE = re.compile(r"\n现在开始第\s*\d+\s*[到至]\s*\d+\s*题[：:]?\s*$")
+
+
+def move_listening_group_passages(d):
+    """Give each shared-passage listening question its own passage.
+
+    In a few sets the passage of 第31到32题 etc. was attached to the end of the
+    previous question's transcript, and the later questions only had their
+    question sentence. The audio plays the passage right before those
+    questions, so the passage belongs to them (format: passage + 问（n）：…).
+    Running this again changes nothing.
+    """
+    pending = {}
+    for q in sorted((q for q in d["questions"] if q["section"] == "listening"), key=lambda q: q["n"]):
+        t = q.get("transcript") or ""
+        t = TRAILING_ANNOUNCEMENT_RE.sub("", t)
+        m = GROUP_PASSAGE_RE.search(t)
+        if m:
+            passage = t[m.end():].strip()
+            for n in range(int(m.group(1)), int(m.group(2)) + 1):
+                pending[n] = passage
+            t = t[: m.start()].rstrip()
+        if q["n"] in pending and pending[q["n"]] not in t:
+            t = f"{pending[q['n']]}\n\n问（{q['n']}）：{t.strip()}"
+        q["transcript"] = t
+
+
 def main():
     updated_files = 0
     for sf in sorted(SETS_DIR.glob("*.js")):
@@ -262,6 +290,8 @@ def main():
                 q["answer"] = ans
                 if sid == "H51327" and qn == 99:
                     q["keywords"] = ["博物馆", "保存", "讲解员", "丰富", "值得"]
+
+        move_listening_group_passages(d)
 
         out_js = (
             "window.HSK_EXAM_SETS = window.HSK_EXAM_SETS || {};\n"
