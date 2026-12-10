@@ -322,14 +322,26 @@
     } catch (e) {}
   }
 
-  function showVocabDrawer(hanzi, entries) {
+  var lastVocabTrigger = null;
+
+  function closeVocabDrawer(restoreFocus) {
+    if (!vocabDrawer || vocabDrawer.hidden) return;
+    vocabDrawer.hidden = true;
+    if (restoreFocus && lastVocabTrigger && lastVocabTrigger.isConnected && typeof lastVocabTrigger.focus === "function") {
+      lastVocabTrigger.focus();
+    }
+    lastVocabTrigger = null;
+  }
+
+  function showVocabDrawer(hanzi, entries, triggerEl) {
     if (!entries || !entries.length) return;
+    lastVocabTrigger = triggerEl || document.activeElement;
     vocabDrawer.textContent = "";
     var head = el("div", "vocab-drawer-head");
     var title = el("strong", null, "語彙辞書（HSK単語サイト連携）");
-    var closeBtn = el("button", "btn-ghost", "閉じる ✕");
+    var closeBtn = el("button", "btn-secondary", "閉じる ✕");
     closeBtn.type = "button";
-    closeBtn.addEventListener("click", function () { vocabDrawer.hidden = true; });
+    closeBtn.addEventListener("click", function () { closeVocabDrawer(true); });
     head.appendChild(title);
     head.appendChild(closeBtn);
     vocabDrawer.appendChild(head);
@@ -354,6 +366,7 @@
     });
 
     vocabDrawer.hidden = false;
+    closeBtn.focus();
     playWordEntry(entries[0]);
   }
 
@@ -372,7 +385,7 @@
         var span = el("span", "zh-word-hit", seg.text);
         span.addEventListener("click", function (ev) {
           ev.stopPropagation();
-          showVocabDrawer(seg.text, seg.entries);
+          showVocabDrawer(seg.text, seg.entries, span);
         });
         box.appendChild(span);
       }
@@ -383,42 +396,83 @@
   /* Masthead & Sidebar */
   function renderMasthead() {
     var header = el("header", "masthead");
-    var seal = el("div", "brand-seal", "真");
+    var top = el("div", "masthead-top");
+    var seal = el("span", "brand-seal", "真");
     seal.lang = "zh-CN";
     seal.setAttribute("aria-hidden", "true");
-    header.appendChild(seal);
+    top.appendChild(seal);
 
     var copy = el("div", "masthead-copy");
-    copy.appendChild(el("p", "eyebrow", "HSK 過去問・公式サンプル · 1–6級"));
-    copy.appendChild(el("h1", null, "本番の形式で、実力を試す。"));
-    copy.appendChild(el("p", "masthead-sub", "全54セット（4,591問）収録。パート別練習・タイマー模試・リスニング原文・語彙辞書に対応。"));
-
-    var links = el("div", "nav-links");
-    var backVocab = el("a", "nav-pill is-vocab", "← HSK語彙サイトにもどる");
-    backVocab.href = "../?level=" + encodeURIComponent(String(level));
-    backVocab.setAttribute("data-back-vocab", "");
-    links.appendChild(backVocab);
-
-    var toGame = el("a", "nav-pill", "🎮 HSKもじバトル");
-    toGame.href = "../game/?level=" + encodeURIComponent(String(level));
-    links.appendChild(toGame);
-
-    var toRpg = el("a", "nav-pill", "🗺️ 汉字勇者 RPG");
-    toRpg.href = "../rpg/?level=" + encodeURIComponent(String(level));
-    links.appendChild(toRpg);
-
-    copy.appendChild(links);
-    header.appendChild(copy);
+    copy.appendChild(el("p", "eyebrow", "HSK 1〜6級 学習サイト"));
+    copy.appendChild(el("h1", null, "HSK 真題トレーニング"));
+    copy.appendChild(el("p", "masthead-sub", "公式サンプル・過去問 全54セット（4,591問）。パート練習・本番模試・日本語解説に対応。"));
+    top.appendChild(copy);
 
     var note = el("div", "masthead-note");
     note.appendChild(el("strong", null, String(allSetsMeta.length)));
-    note.appendChild(el("span", null, "収録試験セット / HSK 1–6"));
-    header.appendChild(note);
+    note.appendChild(el("span", null, "収録セット / HSK 1–6"));
+    top.appendChild(note);
+    header.appendChild(top);
+
+    var tracks = el("nav", "primary-tracks");
+    tracks.setAttribute("aria-label", "主な学習メニュー");
+
+    var vocabTrack = el("a", "track-card is-vocab");
+    vocabTrack.href = "../?level=" + encodeURIComponent(String(level));
+    vocabTrack.setAttribute("data-back-vocab", "");
+    vocabTrack.appendChild(el("strong", "track-title", "単語を学ぶ"));
+    vocabTrack.appendChild(el("span", "track-desc", "語彙・音声・4択練習（HSK " + level + "級）"));
+    tracks.appendChild(vocabTrack);
+
+    var examTrack = el("button", "track-card is-exam is-active");
+    examTrack.type = "button";
+    examTrack.setAttribute("data-track", "exam");
+    examTrack.setAttribute("aria-current", "page");
+    examTrack.appendChild(el("strong", "track-title", "真題で練習"));
+    examTrack.appendChild(el("span", "track-desc", "過去問・模試・解説（HSK " + level + "級）"));
+    examTrack.addEventListener("click", function () {
+      if (area !== "sets") {
+        stopTimers();
+        stopAllAudio();
+        area = "sets";
+        syncUrl();
+        render();
+      }
+    });
+    tracks.appendChild(examTrack);
+
+    header.appendChild(tracks);
     return header;
+  }
+
+  function renderSecondaryGames() {
+    var sec = el("section", "secondary-games");
+    sec.setAttribute("aria-label", "ゲームで復習");
+    var head = el("div", "secondary-games-head");
+    head.appendChild(el("h2", null, "息抜き・ゲームで復習"));
+    head.appendChild(el("p", null, "HSK単語サイトと同じ音声・語彙で、息抜きしながら復習できます。"));
+    sec.appendChild(head);
+    var links = el("div", "secondary-game-links");
+
+    var toGame = el("a", "secondary-game-link");
+    toGame.href = "../game/?level=" + encodeURIComponent(String(level));
+    toGame.appendChild(el("strong", null, "HSKもじバトル"));
+    toGame.appendChild(el("span", null, "単語バトルゲーム（HSK " + level + "級）"));
+    links.appendChild(toGame);
+
+    var toRpg = el("a", "secondary-game-link");
+    toRpg.href = "../rpg/?level=" + encodeURIComponent(String(level));
+    toRpg.appendChild(el("strong", null, "汉字勇者 RPG"));
+    toRpg.appendChild(el("span", null, "選んだことばで冒険（HSK " + level + "級）"));
+    links.appendChild(toRpg);
+
+    sec.appendChild(links);
+    return sec;
   }
 
   function renderSidebar() {
     var aside = el("aside", "exam-sidebar");
+    aside.setAttribute("aria-label", "真題メニュー");
     aside.appendChild(el("p", "sidebar-title", "級を選ぶ"));
     var lvGroup = el("div", "levels");
     lvGroup.setAttribute("role", "group");
@@ -458,9 +512,9 @@
     var activeMeta = activeSetId ? setsById.get(activeSetId) : null;
 
     var areaSpecs = [
-      ["sets", "試験一覧", "セットを選んで始める", false],
-      ["workspace", "演習画面", activeMeta ? activeMeta.code + " を開く" : "セット未選択", !activeMeta],
-      ["review", "復習ノート", missCount ? ("間違えた問題 " + missCount + " 問") : "記録なし", false]
+      ["sets", "試験一覧", "セットを選んで始める", false, 0],
+      ["workspace", "演習画面", activeMeta ? activeMeta.code + " を開く" : "セット未選択", !activeMeta, 0],
+      ["review", "復習ノート", missCount ? ("間違えた問題 " + missCount + " 問") : "記録なし", false, missCount]
     ];
 
     areaSpecs.forEach(function (spec) {
@@ -469,8 +523,13 @@
       btn.disabled = spec[3];
       btn.setAttribute("data-area", spec[0]);
       btn.setAttribute("aria-pressed", area === spec[0] ? "true" : "false");
-      btn.appendChild(el("strong", null, spec[1]));
-      btn.appendChild(el("span", null, spec[2]));
+      var titleRow = el("span", "area-title-row");
+      titleRow.appendChild(el("strong", null, spec[1]));
+      if (spec[4] > 0) {
+        titleRow.appendChild(el("em", "area-count", String(spec[4])));
+      }
+      btn.appendChild(titleRow);
+      btn.appendChild(el("span", "area-sub", spec[2]));
       btn.addEventListener("click", function () {
         if (area === spec[0]) return;
         stopTimers();
@@ -581,7 +640,7 @@
 
     var importLabel = el("label", "file-btn");
     importLabel.appendChild(el("span", null, "記録ファイルを読み込む"));
-    var fileIn = el("input");
+    var fileIn = el("input", "sr-only");
     fileIn.type = "file";
     fileIn.accept = ".json,application/json";
     fileIn.addEventListener("change", async function () {
@@ -633,6 +692,29 @@
     header.appendChild(hLeft);
     panel.appendChild(header);
 
+    var resumeMeta = activeSetId ? setsById.get(activeSetId) : null;
+    if (resumeMeta) {
+      var resumeSess = progress.sessions[sessionKey(resumeMeta.id, activeMode)];
+      var resumeAnswered = resumeSess && resumeSess.responses
+        ? Object.keys(resumeSess.responses).filter(function (k) { return !!resumeSess.responses[k]; }).length
+        : 0;
+      var resumeCard = el("div", "exam-resume-card");
+      var resumeCopy = el("div", "resume-copy");
+      resumeCopy.appendChild(el("span", "resume-badge", "前回の続き"));
+      resumeCopy.appendChild(el(
+        "p",
+        "resume-text",
+        resumeMeta.titleJa + "（" + (activeMode === "mock" ? "本番模試" : "パート練習") + " · 解答済み " + resumeAnswered + " / " + resumeMeta.totalQuestions + " 問）"
+      ));
+      resumeCard.appendChild(resumeCopy);
+      var resumeBtn = el("button", "btn-aux", "続きから解く");
+      resumeBtn.type = "button";
+      resumeBtn.setAttribute("data-resume-exam", resumeMeta.id);
+      resumeBtn.addEventListener("click", function () { openSet(resumeMeta.id, activeMode); });
+      resumeCard.appendChild(resumeBtn);
+      panel.appendChild(resumeCard);
+    }
+
     var stats = el("div", "level-summary-bar");
     [
       ["収録セット", sets.length + " 回分"],
@@ -661,9 +743,9 @@
       var badges = el("div", "set-badges");
       badges.appendChild(el("span", s.kind === "sample" ? "badge sample" : "badge past", s.kind === "sample" ? "公式サンプル" : "過去問"));
       if (s.hasAudio) {
-        badges.appendChild(el("span", "badge past", "🎧 音声つき"));
+        badges.appendChild(el("span", "badge past", "音声つき"));
       } else {
-        badges.appendChild(el("span", "badge no-audio", "📖 読解・作文中心"));
+        badges.appendChild(el("span", "badge no-audio", "読解・作文中心"));
       }
       if (comp) {
         badges.appendChild(el("span", "badge score-pass", "最高 " + comp.bestScore + "/" + comp.maxScore + "点"));
@@ -713,9 +795,6 @@
       if (!setObj.hasTranscript && activeSection === "all") {
         var jumpRead = el("button", "btn-secondary", "読解パートを開く →");
         jumpRead.type = "button";
-        jumpRead.style.minHeight = "34px";
-        jumpRead.style.padding = "4px 10px";
-        jumpRead.style.fontSize = ".78rem";
         jumpRead.addEventListener("click", function () {
           activeSection = "reading";
           render();
@@ -921,11 +1000,11 @@
       });
       top.appendChild(flagBtn);
     } else {
-      var revActs = el("div", "set-badges");
+      var revActs = el("div", "review-card-actions");
       var openInSetBtn = el(
         "button",
-        "btn-ghost",
-        q.section === "listening" && setObj.hasAudio ? "🎧 セットで音声と解く" : "↗ セットで開く"
+        "btn-aux-outline",
+        q.section === "listening" && setObj.hasAudio ? "↗ セットで音声と解く" : "↗ セットで開く"
       );
       openInSetBtn.type = "button";
       openInSetBtn.setAttribute("data-open-from-review", setObj.id + ":" + q.n);
@@ -1437,7 +1516,7 @@
           fb.appendChild(buildExplanationBox(exp, true));
         } else if (q.explanationJa) {
           var rightDet = el("details", "ja-explain-toggle");
-          rightDet.appendChild(el("summary", null, "💡 日本語解説を確認する"));
+          rightDet.appendChild(el("summary", null, "日本語解説を確認する"));
           rightDet.appendChild(buildExplanationBox(exp, false));
           fb.appendChild(rightDet);
         }
@@ -1467,7 +1546,7 @@
     if (q.transcript && (!isMock || sess.submitted)) {
       var sc = el("details", "q-script");
       if (showFeedback && grade && !grade.correct) sc.open = true;
-      var scSum = el("summary", null, "🎧 リスニング原文（スクリプト）を表示");
+      var scSum = el("summary", null, "リスニング原文（スクリプト）を表示");
       sc.appendChild(scSum);
       sc.appendChild(renderChineseRichText(q.transcript, "q-script-body", true));
       card.appendChild(sc);
@@ -1507,6 +1586,26 @@
     if (sheetNode) {
       var freshDots = buildQuestionDots(activeSetData, sess);
       sheetNode.replaceWith(freshDots);
+    }
+    var revNavBtn = app.querySelector('[data-area="review"]');
+    if (revNavBtn) {
+      var missCount = mistakesForLevel(level).length;
+      var sub = revNavBtn.querySelector(".area-sub");
+      if (sub) sub.textContent = missCount ? ("間違えた問題 " + missCount + " 問") : "記録なし";
+      var row = revNavBtn.querySelector(".area-title-row");
+      if (row) {
+        var badge = row.querySelector(".area-count");
+        if (missCount > 0) {
+          if (!badge) {
+            badge = el("em", "area-count", String(missCount));
+            row.appendChild(badge);
+          } else {
+            badge.textContent = String(missCount);
+          }
+        } else if (badge) {
+          badge.remove();
+        }
+      }
     }
   }
 
@@ -1769,6 +1868,22 @@
     hLeft.appendChild(el("p", "eyebrow", "間違えた問題を解き直す"));
     hLeft.appendChild(el("h2", null, "HSK " + level + "級 復習ノート"));
     header.appendChild(hLeft);
+
+    var hActs = el("div", "review-header-actions");
+    var activeMeta = activeSetId ? setsById.get(activeSetId) : null;
+    if (activeMeta) {
+      var backWork = el("button", "btn-aux-outline", "← 演習に戻る（" + activeMeta.code + "）");
+      backWork.type = "button";
+      backWork.setAttribute("data-return-workspace", activeMeta.id);
+      backWork.addEventListener("click", function () { openSet(activeMeta.id, activeMode); });
+      hActs.appendChild(backWork);
+    }
+    var backSets = el("button", "btn-secondary", "試験一覧へ");
+    backSets.type = "button";
+    backSets.setAttribute("data-return-sets", "");
+    backSets.addEventListener("click", function () { area = "sets"; syncUrl(); render(); });
+    hActs.appendChild(backSets);
+    header.appendChild(hActs);
     panel.appendChild(header);
 
     var items = mistakesForLevel(level);
@@ -1862,6 +1977,7 @@
 
     layout.appendChild(content);
     app.appendChild(layout);
+    app.appendChild(renderSecondaryGames());
   }
 
   // Expose automation/test API matching window.HSK_PAGE pattern
@@ -1883,13 +1999,13 @@
 
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape" && vocabDrawer && !vocabDrawer.hidden) {
-      vocabDrawer.hidden = true;
+      closeVocabDrawer(true);
     }
   });
 
   document.addEventListener("click", function (ev) {
     if (vocabDrawer && !vocabDrawer.hidden && !vocabDrawer.contains(ev.target)) {
-      vocabDrawer.hidden = true;
+      closeVocabDrawer(false);
     }
   });
 
