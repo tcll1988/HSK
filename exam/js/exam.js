@@ -3,6 +3,8 @@
 (function () {
   "use strict";
 
+  var ui = window.HSK_UI;
+  var SECTION_NAMES = { listening: "リスニング", reading: "読解", writing: "書写" };
   var STORAGE_PROGRESS = "hsk-exam-progress-v1";
   var STORAGE_PREFS = "hsk-exam-preferences-v1";
   var MAIN_PROGRESS = "hsk-study-progress-v1";
@@ -223,7 +225,7 @@
       sess.remainingSec = Math.max(0, (sess.remainingSec || 0) - 1);
       var timerNode = app.querySelector("[data-mock-timer]");
       if (timerNode) {
-        timerNode.textContent = "⏱ " + window.HSK_EXAM.formatDurationClock(sess.remainingSec);
+        timerNode.textContent = "残り " + window.HSK_EXAM.formatDurationClock(sess.remainingSec);
         timerNode.classList.toggle("is-low", sess.remainingSec <= 300);
       }
       if (sess.remainingSec % 10 === 0) saveProgress();
@@ -259,7 +261,7 @@
     if (repEl) repEl.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function openSet(setId, mode, targetQ) {
+  function openSet(setId, mode, targetQ, section) {
     var meta = setsById.get(setId);
     if (!meta) return;
     stopTimers();
@@ -268,7 +270,7 @@
     if (!prefs.pinyinChosen) prefs.showPinyin = level <= 2;
     activeSetId = setId;
     activeMode = mode === "mock" ? "mock" : "practice";
-    activeSection = "all";
+    activeSection = section || "all";
     hsk6Phase = "free";
     mockPaused = false;
     area = "workspace";
@@ -339,7 +341,7 @@
     vocabDrawer.textContent = "";
     var head = el("div", "vocab-drawer-head");
     var title = el("strong", null, "語彙辞書（HSK単語サイト連携）");
-    var closeBtn = el("button", "btn-secondary", "閉じる ✕");
+    var closeBtn = el("button", "btn-secondary", "閉じる");
     closeBtn.type = "button";
     closeBtn.addEventListener("click", function () { closeVocabDrawer(true); });
     head.appendChild(title);
@@ -358,7 +360,7 @@
       info.appendChild(top);
       info.appendChild(el("p", "vocab-gloss", "【" + entry.pos + "】 " + entry.gloss));
       row.appendChild(info);
-      var playBtn = el("button", "btn-secondary", "🔊 発音");
+      var playBtn = el("button", "btn-secondary", "発音を聞く");
       playBtn.type = "button";
       playBtn.addEventListener("click", function () { playWordEntry(entry); });
       row.appendChild(playBtn);
@@ -393,226 +395,93 @@
     return box;
   }
 
-  /* Masthead & Sidebar */
-  function renderMasthead() {
-    var header = el("header", "masthead");
-    var top = el("div", "masthead-top");
-    var seal = el("span", "brand-seal", "真");
-    seal.lang = "zh-CN";
-    seal.setAttribute("aria-hidden", "true");
-    top.appendChild(seal);
-
-    var copy = el("div", "masthead-copy");
-    copy.appendChild(el("p", "eyebrow", "HSK 1〜6級 学習サイト"));
-    copy.appendChild(el("h1", null, "HSK 真題トレーニング"));
-    copy.appendChild(el("p", "masthead-sub", "公式サンプル・過去問 全54セット（4,591問）。パート練習・本番模試・日本語解説に対応。"));
-    top.appendChild(copy);
-
-    var note = el("div", "masthead-note");
-    note.appendChild(el("strong", null, String(allSetsMeta.length)));
-    note.appendChild(el("span", null, "収録セット / HSK 1–6"));
-    top.appendChild(note);
-    header.appendChild(top);
-
-    var tracks = el("nav", "primary-tracks");
-    tracks.setAttribute("aria-label", "主な学習メニュー");
-
-    var vocabTrack = el("a", "track-card is-vocab");
-    vocabTrack.href = "../?level=" + encodeURIComponent(String(level));
-    vocabTrack.setAttribute("data-back-vocab", "");
-    vocabTrack.appendChild(el("strong", "track-title", "単語を学ぶ"));
-    vocabTrack.appendChild(el("span", "track-desc", "語彙・音声・4択練習（HSK " + level + "級）"));
-    tracks.appendChild(vocabTrack);
-
-    var examTrack = el("button", "track-card is-exam is-active");
-    examTrack.type = "button";
-    examTrack.setAttribute("data-track", "exam");
-    examTrack.setAttribute("aria-current", "page");
-    examTrack.appendChild(el("strong", "track-title", "真題で練習"));
-    examTrack.appendChild(el("span", "track-desc", "過去問・模試・解説（HSK " + level + "級）"));
-    examTrack.addEventListener("click", function () {
-      if (area !== "sets") {
-        stopTimers();
-        stopAllAudio();
-        area = "sets";
-        syncUrl();
-        render();
-      }
-    });
-    tracks.appendChild(examTrack);
-
-    header.appendChild(tracks);
-    return header;
+  function goTo(name) {
+    if (area === name) return;
+    stopTimers();
+    stopAllAudio();
+    area = name;
+    syncUrl();
+    render();
+    window.scrollTo(0, 0);
   }
 
-  function renderSecondaryGames() {
-    var sec = el("section", "secondary-games");
-    sec.setAttribute("aria-label", "ゲームで復習");
-    var head = el("div", "secondary-games-head");
-    head.appendChild(el("h2", null, "息抜き・ゲームで復習"));
-    head.appendChild(el("p", null, "HSK単語サイトと同じ音声・語彙で、息抜きしながら復習できます。"));
-    sec.appendChild(head);
-    var links = el("div", "secondary-game-links");
-
-    var toGame = el("a", "secondary-game-link");
-    toGame.href = "../game/?level=" + encodeURIComponent(String(level));
-    toGame.appendChild(el("strong", null, "HSKもじバトル"));
-    toGame.appendChild(el("span", null, "単語バトルゲーム（HSK " + level + "級）"));
-    links.appendChild(toGame);
-
-    var toRpg = el("a", "secondary-game-link");
-    toRpg.href = "../rpg/?level=" + encodeURIComponent(String(level));
-    toRpg.appendChild(el("strong", null, "汉字勇者 RPG"));
-    toRpg.appendChild(el("span", null, "選んだことばで冒険（HSK " + level + "級）"));
-    links.appendChild(toRpg);
-
-    sec.appendChild(links);
-    return sec;
+  function chooseLevel(next) {
+    stopTimers();
+    stopAllAudio();
+    level = next;
+    if (!prefs.pinyinChosen) prefs.showPinyin = level <= 2;
+    saveProgress();
+    syncUrl();
+    render();
   }
 
-  function renderSidebar() {
-    var aside = el("aside", "exam-sidebar");
-    aside.setAttribute("aria-label", "真題メニュー");
-    aside.appendChild(el("p", "sidebar-title", "級を選ぶ"));
-    var lvGroup = el("div", "levels");
-    lvGroup.setAttribute("role", "group");
-    lvGroup.setAttribute("aria-label", "HSKの級");
-
-    for (var n = 1; n <= 6; n += 1) {
-      (function (lv) {
-        var setsInLv = allSetsMeta.filter(function (s) { return s.level === lv; });
-        var doneInLv = setsInLv.filter(function (s) { return !!progress.completed[s.id]; }).length;
-        var btn = el("button");
-        btn.type = "button";
-        btn.setAttribute("data-level", String(lv));
-        btn.setAttribute("aria-pressed", lv === level ? "true" : "false");
-        btn.appendChild(el("strong", null, "HSK " + lv));
-        btn.appendChild(el("span", "level-meta", (doneInLv ? doneInLv + "/" : "") + setsInLv.length + " セット"));
-        btn.addEventListener("click", function () {
-          if (level === lv && area === "sets") return;
-          stopTimers();
-          stopAllAudio();
-          level = lv;
-          if (!prefs.pinyinChosen) prefs.showPinyin = level <= 2;
-          if (area === "workspace" && (!activeSetData || activeSetData.level !== lv)) {
-            area = "sets";
-          }
-          saveProgress();
-          syncUrl();
-          render();
-        });
-        lvGroup.appendChild(btn);
-      })(n);
-    }
-    aside.appendChild(lvGroup);
-
-    var areas = el("nav", "nav-areas");
-    areas.setAttribute("aria-label", "トレーニングメニュー");
+  function renderTopbar() {
     var missCount = mistakesForLevel(level).length;
-    var activeMeta = activeSetId ? setsById.get(activeSetId) : null;
-
-    var areaSpecs = [
-      ["sets", "試験一覧", "セットを選んで始める", false, 0],
-      ["workspace", "演習画面", activeMeta ? activeMeta.code + " を開く" : "セット未選択", !activeMeta, 0],
-      ["review", "復習ノート", missCount ? ("間違えた問題 " + missCount + " 問") : "記録なし", false, missCount]
-    ];
-
-    areaSpecs.forEach(function (spec) {
-      var btn = el("button", "area-button");
-      btn.type = "button";
-      btn.disabled = spec[3];
-      btn.setAttribute("data-area", spec[0]);
-      btn.setAttribute("aria-pressed", area === spec[0] ? "true" : "false");
-      var titleRow = el("span", "area-title-row");
-      titleRow.appendChild(el("strong", null, spec[1]));
-      if (spec[4] > 0) {
-        titleRow.appendChild(el("em", "area-count", String(spec[4])));
-      }
-      btn.appendChild(titleRow);
-      btn.appendChild(el("span", "area-sub", spec[2]));
-      btn.addEventListener("click", function () {
-        if (area === spec[0]) return;
-        stopTimers();
-        stopAllAudio();
-        if (spec[0] === "workspace" && activeSetId) {
-          openSet(activeSetId, activeMode);
-          return;
-        }
-        area = spec[0];
-        syncUrl();
-        render();
-      });
-      areas.appendChild(btn);
+    var review = el("button", "review-toggle", "復習ノート");
+    review.type = "button";
+    review.setAttribute("data-area", "review");
+    review.setAttribute("aria-pressed", area === "review" ? "true" : "false");
+    review.appendChild(el("span", "review-count", missCount + "問"));
+    review.addEventListener("click", function () { goTo(area === "review" ? "sets" : "review"); });
+    var query = "?level=" + encodeURIComponent(String(level));
+    return ui.topbar({
+      root: app,
+      title: "HSK 単語と真題",
+      levelLabel: "HSK " + level + "級",
+      levels: [1, 2, 3, 4, 5, 6].map(function (n) {
+        var sets = allSetsMeta.filter(function (s) { return s.level === n; });
+        var done = sets.filter(function (s) { return !!progress.completed[s.id]; }).length;
+        return { key: n, label: n + "級", count: (done ? done + " / " : "") + sets.length + "セット", active: n === level, choose: function () { chooseLevel(n); } };
+      }),
+      sections: ui.sections([
+        { label: "単語", icon: "list", href: "../" + query, hooks: { "data-back-vocab": "" } },
+        { label: "練習", icon: "practice", href: "../" + query + "&view=gloss" },
+        { label: "真題", icon: "exam", active: area === "sets", choose: function () { goTo("sets"); }, hooks: { "data-area": "sets" } },
+        { label: "ゲーム", icon: "game", href: "../" + query + "&view=games" }
+      ]),
+      actions: [review, ui.settingsButton(openSheet)]
     });
-    aside.appendChild(areas);
-
-    aside.appendChild(renderSettings());
-    return aside;
   }
 
+  /* Masthead & Sidebar */
   function renderSettings() {
-    var details = el("details", "exam-settings");
-    details.open = settingsOpen;
-    details.addEventListener("toggle", function () { settingsOpen = details.open; });
-
-    var summary = el("summary", "settings-summary");
-    summary.appendChild(el("span", null, "学習設定・バックアップ"));
-    details.appendChild(summary);
-
-    var body = el("div", "settings-body");
-
-    var speedRow = el("label", "setting-row");
-    speedRow.appendChild(el("span", null, "再生速度"));
-    var speedSel = el("select", "setting-select");
-    speedSel.setAttribute("aria-label", "音声の再生速度");
-    [0.5, 0.75, 1, 1.25, 1.5].forEach(function (v) {
-      var opt = el("option", null, v + "×");
-      opt.value = String(v);
-      speedSel.appendChild(opt);
-    });
-    speedSel.value = String(prefs.speed);
-    speedSel.addEventListener("change", function () {
-      prefs.speed = Number(speedSel.value);
+    var sheet = ui.sheet(function () { settingsOpen = false; });
+    var group = el("section", "settings-group");
+    group.appendChild(el("h3", null, "表示と音声"));
+    var speed = ui.choiceRow("速さ", "data-speed", [0.5, 0.75, 1, 1.25, 1.5].map(function (v) { return [v, v.toFixed(2).replace(/0$/, "")]; }), prefs.speed);
+    speed.addEventListener("change", function () {
+      prefs.speed = Number(speed.value);
       examAudio.playbackRate = prefs.speed;
       savePreferences();
+      Array.prototype.forEach.call(app.querySelectorAll(".audio-bar .setting-select"), function (select) { select.value = speed.value; });
     });
-    speedRow.appendChild(speedSel);
-    body.appendChild(speedRow);
-
-    var pyRow = el("label", "setting-row is-check");
-    var pyCheck = el("input");
-    pyCheck.type = "checkbox";
-    pyCheck.checked = prefs.showPinyin;
-    pyCheck.setAttribute("data-setting", "showPinyin");
-    pyCheck.addEventListener("change", function () {
-      prefs.showPinyin = pyCheck.checked;
+    group.appendChild(speed);
+    var pinyin = ui.choiceRow("ピンイン", "data-setting-pinyin", [["on", "見せる"], ["off", "かくす"]], prefs.showPinyin ? "on" : "off");
+    pinyin.setAttribute("data-setting", "showPinyin");
+    pinyin.addEventListener("change", function () {
+      prefs.showPinyin = pinyin.value === "on";
       prefs.pinyinChosen = true;
       savePreferences();
       document.body.classList.toggle("hide-pinyin", !prefs.showPinyin);
     });
-    pyRow.appendChild(pyCheck);
-    pyRow.appendChild(el("span", null, "ピンイン補助を表示"));
-    body.appendChild(pyRow);
-
-    var vocabRow = el("label", "setting-row is-check");
-    var vocabCheck = el("input");
-    vocabCheck.type = "checkbox";
-    vocabCheck.checked = prefs.tapVocab;
-    vocabCheck.setAttribute("data-setting", "tapVocab");
-    vocabCheck.addEventListener("change", function () {
-      prefs.tapVocab = vocabCheck.checked;
+    group.appendChild(pinyin);
+    var tap = ui.choiceRow("タップ辞書", "data-setting-tap", [["on", "使う"], ["off", "使わない"]], prefs.tapVocab ? "on" : "off");
+    tap.setAttribute("data-setting", "tapVocab");
+    tap.addEventListener("change", function () {
+      prefs.tapVocab = tap.value === "on";
       savePreferences();
       render();
     });
-    vocabRow.appendChild(vocabCheck);
-    vocabRow.appendChild(el("span", null, "中国語タップで辞書表示"));
-    body.appendChild(vocabRow);
+    group.appendChild(tap);
+    group.appendChild(el("p", "settings-note", "タップ辞書を使うと、中国語をタップして意味と発音を確認できます。"));
+    sheet.body.appendChild(group);
 
     // Backup export / import
-    var backup = el("div", "backup-box");
-    backup.appendChild(el("p", null, "演習履歴・模試スコア・復習ノートをJSONファイルに保存・復元できます。"));
-    var bActions = el("div", "backup-actions");
-    var exportBtn = el("button", "btn-secondary", "記録を書き出す");
+    var backup = el("section", "settings-group");
+    backup.appendChild(el("h3", null, "真題の記録"));
+    backup.appendChild(el("p", "settings-note", "解答・模試の点数・復習ノートをファイルに保存して、別の端末で読み込めます。"));
+    var bActions = el("div", "backup-pair");
+    var exportBtn = el("button", "secondary-button", "記録を書き出す");
     exportBtn.type = "button";
     exportBtn.setAttribute("data-export-exam", "");
     exportBtn.addEventListener("click", function () {
@@ -638,8 +507,8 @@
     });
     bActions.appendChild(exportBtn);
 
-    var importLabel = el("label", "file-btn");
-    importLabel.appendChild(el("span", null, "記録ファイルを読み込む"));
+    var importLabel = el("label", "secondary-button file-btn");
+    importLabel.appendChild(el("span", null, "記録を読み込む"));
     var fileIn = el("input", "sr-only");
     fileIn.type = "file";
     fileIn.accept = ".json,application/json";
@@ -667,47 +536,52 @@
     bActions.appendChild(importLabel);
     backup.appendChild(bActions);
     if (backupNotice) {
-      var note = el("p", null, backupNotice);
-      note.style.marginTop = "8px";
-      backup.appendChild(note);
+      var notice = el("p", "backup-status", backupNotice);
+      notice.setAttribute("role", "status");
+      backup.appendChild(notice);
     }
-    body.appendChild(backup);
+    sheet.body.appendChild(backup);
+    return sheet;
+  }
 
-    details.appendChild(body);
-    return details;
+  function openSheet() {
+    settingsOpen = true;
+    ui.openSheet(app.querySelector(".sheet"));
+  }
+
+  function answeredIn(setId, mode) {
+    var sess = progress.sessions[sessionKey(setId, mode)];
+    return sess && sess.responses ? Object.keys(sess.responses).filter(function (k) { return !!sess.responses[k]; }).length : 0;
   }
 
   /* Area 1: Exam Sets List */
   function renderSetsView() {
-    var panel = el("section", "panel");
+    var panel = el("section", "panel sets");
     var sets = allSetsMeta.filter(function (s) { return s.level === level; });
     var totalQs = sets.reduce(function (acc, s) { return acc + s.totalQuestions; }, 0);
     var doneCount = sets.filter(function (s) { return !!progress.completed[s.id]; }).length;
-    var mistakes = mistakesForLevel(level);
 
-    var header = el("div", "panel-header");
-    var hLeft = el("div");
-    hLeft.appendChild(el("p", "eyebrow", "過去問・サンプル試験を選ぶ"));
-    hLeft.appendChild(el("h2", null, "HSK " + level + "級 真題トレーニング"));
-    header.appendChild(hLeft);
+    var header = el("div", "sets-head");
+    header.appendChild(el("h2", null, "HSK " + level + "級の真題"));
+    header.appendChild(el("p", null, sets.length + "セット・" + totalQs.toLocaleString("ja-JP") + "問" + (doneCount ? "・模試クリア " + doneCount : "")));
     panel.appendChild(header);
 
     var resumeMeta = activeSetId ? setsById.get(activeSetId) : null;
     if (resumeMeta) {
-      var resumeSess = progress.sessions[sessionKey(resumeMeta.id, activeMode)];
-      var resumeAnswered = resumeSess && resumeSess.responses
-        ? Object.keys(resumeSess.responses).filter(function (k) { return !!resumeSess.responses[k]; }).length
-        : 0;
-      var resumeCard = el("div", "exam-resume-card");
-      var resumeCopy = el("div", "resume-copy");
-      resumeCopy.appendChild(el("span", "resume-badge", "前回の続き"));
-      resumeCopy.appendChild(el(
-        "p",
-        "resume-text",
-        resumeMeta.titleJa + "（" + (activeMode === "mock" ? "本番模試" : "パート練習") + " · 解答済み " + resumeAnswered + " / " + resumeMeta.totalQuestions + " 問）"
-      ));
-      resumeCard.appendChild(resumeCopy);
-      var resumeBtn = el("button", "btn-aux", "続きから解く");
+      var answered = answeredIn(resumeMeta.id, activeMode);
+      var resumeCard = el("section", "exam-resume-card");
+      resumeCard.setAttribute("aria-label", "前回の続き");
+      var copy = el("div", "resume-copy");
+      copy.appendChild(el("p", "resume-badge", "前回の続き・" + (activeMode === "mock" ? "本番模試" : "練習")));
+      copy.appendChild(el("h3", null, (resumeMeta.level === level ? "" : "HSK " + resumeMeta.level + "級 ") + resumeMeta.titleJa));
+      copy.appendChild(el("span", "resume-count", answered + " / " + resumeMeta.totalQuestions + "問"));
+      resumeCard.appendChild(copy);
+      var meter = el("div", "meter");
+      var fill = el("span");
+      fill.style.width = Math.min(100, answered / resumeMeta.totalQuestions * 100) + "%";
+      meter.appendChild(fill);
+      resumeCard.appendChild(meter);
+      var resumeBtn = el("button", "resume-exam", "続きから解く");
       resumeBtn.type = "button";
       resumeBtn.setAttribute("data-resume-exam", resumeMeta.id);
       resumeBtn.addEventListener("click", function () { openSet(resumeMeta.id, activeMode); });
@@ -715,74 +589,55 @@
       panel.appendChild(resumeCard);
     }
 
-    var stats = el("div", "level-summary-bar");
-    [
-      ["収録セット", sets.length + " 回分"],
-      ["収録問題数", totalQs.toLocaleString("ja-JP") + " 問"],
-      ["模試クリア", doneCount + " / " + sets.length],
-      ["復習ノート", mistakes.length + " 問"]
-    ].forEach(function (st) {
-      var chip = el("div", "stat-chip");
-      chip.appendChild(el("span", null, st[0]));
-      chip.appendChild(el("strong", null, st[1]));
-      stats.appendChild(chip);
-    });
-    panel.appendChild(stats);
-
     var grid = el("div", "sets-grid");
+    var firstNew = sets.find(function (s) { return !progress.completed[s.id] && s.id !== activeSetId; });
     sets.forEach(function (s) {
       var comp = progress.completed[s.id];
-      var pracSess = progress.sessions[sessionKey(s.id, "practice")];
-      var pracCount = pracSess && pracSess.responses ? Object.keys(pracSess.responses).filter(function (k) { return !!pracSess.responses[k]; }).length : 0;
-
-      var card = el("article", comp ? "set-card is-done" : "set-card");
+      var pracCount = answeredIn(s.id, "practice");
+      var card = el("article", "set-card" + (comp ? " is-done" : "") + (s === firstNew ? " is-open" : ""));
       card.setAttribute("data-set-card", s.id);
 
-      var topWrap = el("div");
-      var topRow = el("div", "set-top");
-      var badges = el("div", "set-badges");
-      badges.appendChild(el("span", s.kind === "sample" ? "badge sample" : "badge past", s.kind === "sample" ? "公式サンプル" : "過去問"));
-      if (s.hasAudio) {
-        badges.appendChild(el("span", "badge past", "音声つき"));
-      } else {
-        badges.appendChild(el("span", "badge no-audio", "読解・作文中心"));
-      }
-      if (comp) {
-        badges.appendChild(el("span", "badge score-pass", "最高 " + comp.bestScore + "/" + comp.maxScore + "点"));
-      }
-      topRow.appendChild(badges);
-      topWrap.appendChild(topRow);
-
-      topWrap.appendChild(el("h3", null, s.titleJa));
-      var metaP = el("p", "set-meta");
-      metaP.appendChild(el("span", "meta-item", "全" + s.totalQuestions + "問（目安 " + s.durationMinutes + "分）"));
-      s.sections.forEach(function (sec) {
-        metaP.appendChild(document.createTextNode(" · "));
-        metaP.appendChild(el("span", "meta-item", sec.titleJa + " " + sec.count + "問"));
+      var title = el("h3");
+      var toggle = el("button", "set-title");
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", s === firstNew ? "true" : "false");
+      toggle.appendChild(el("span", "set-name", s.titleJa));
+      toggle.appendChild(el("span", "set-state", comp ? "最高 " + comp.bestScore + " / " + comp.maxScore + "点" : pracCount ? pracCount + " / " + s.totalQuestions + "問" : "まだ"));
+      toggle.appendChild(ui.icon("down"));
+      toggle.addEventListener("click", function () {
+        var open = card.classList.toggle("is-open");
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
       });
-      topWrap.appendChild(metaP);
-      if (pracCount > 0) {
-        topWrap.appendChild(el("p", "set-progress-text", "練習モード解答済み：" + pracCount + " / " + s.totalQuestions + " 問"));
-      }
-      card.appendChild(topWrap);
+      title.appendChild(toggle);
+      card.appendChild(title);
 
+      var body = el("div", "set-body");
+      if (!s.hasAudio) body.appendChild(el("p", "set-meta", "音声なし（読解と作文の練習用）"));
+      var secs = el("div", "set-sections");
+      s.sections.forEach(function (sec) {
+        var button = el("button", null, SECTION_NAMES[sec.key] || sec.titleJa);
+        button.type = "button";
+        button.appendChild(el("span", null, sec.count + "問"));
+        button.setAttribute("data-start-section", s.id + ":" + sec.key);
+        button.addEventListener("click", function () { openSet(s.id, "practice", null, sec.key); });
+        secs.appendChild(button);
+      });
+      body.appendChild(secs);
       var actions = el("div", "set-actions");
-      var btnPrac = el("button", "btn-aux", "パート練習");
+      var btnPrac = el("button", "secondary-button", "全部を練習");
       btnPrac.type = "button";
       btnPrac.setAttribute("data-start-practice", s.id);
       btnPrac.addEventListener("click", function () { openSet(s.id, "practice"); });
-
-      var btnMock = el("button", "btn-primary", "本番タイマー模試");
+      actions.appendChild(btnPrac);
+      var btnMock = el("button", "mock-button", "本番と同じ" + s.durationMinutes + "分");
       btnMock.type = "button";
       btnMock.setAttribute("data-start-mock", s.id);
       btnMock.addEventListener("click", function () { openSet(s.id, "mock"); });
-
-      actions.appendChild(btnPrac);
       actions.appendChild(btnMock);
-      card.appendChild(actions);
+      body.appendChild(actions);
+      card.appendChild(body);
       grid.appendChild(card);
     });
-
     panel.appendChild(grid);
     return panel;
   }
@@ -806,7 +661,7 @@
     var bar = el("div", "audio-bar");
     bar.setAttribute("data-audio-bar", "");
 
-    var playBtn = el("button", "audio-btn is-play", examAudio.paused ? "▶ 音声再生" : "⏸ 一時停止");
+    var playBtn = el("button", "audio-btn is-play", examAudio.paused ? "音声を再生" : "一時停止");
     playBtn.type = "button";
     playBtn.setAttribute("data-audio-toggle", "");
     playBtn.addEventListener("click", function () {
@@ -845,7 +700,7 @@
       slider.max = String(Math.max(1, Math.floor(total || 100)));
       if (!slider.matches(":active")) slider.value = String(Math.floor(cur));
       timeText.textContent = window.HSK_EXAM.formatDurationClock(cur) + " / " + window.HSK_EXAM.formatDurationClock(total);
-      playBtn.textContent = examAudio.paused ? "▶ 音声再生" : "⏸ 一時停止";
+      playBtn.textContent = examAudio.paused ? "音声を再生" : "一時停止";
     }
     formatTimes();
 
@@ -1587,26 +1442,6 @@
       var freshDots = buildQuestionDots(activeSetData, sess);
       sheetNode.replaceWith(freshDots);
     }
-    var revNavBtn = app.querySelector('[data-area="review"]');
-    if (revNavBtn) {
-      var missCount = mistakesForLevel(level).length;
-      var sub = revNavBtn.querySelector(".area-sub");
-      if (sub) sub.textContent = missCount ? ("間違えた問題 " + missCount + " 問") : "記録なし";
-      var row = revNavBtn.querySelector(".area-title-row");
-      if (row) {
-        var badge = row.querySelector(".area-count");
-        if (missCount > 0) {
-          if (!badge) {
-            badge = el("em", "area-count", String(missCount));
-            row.appendChild(badge);
-          } else {
-            badge.textContent = String(missCount);
-          }
-        } else if (badge) {
-          badge.remove();
-        }
-      }
-    }
   }
 
   function buildQuestionDots(setObj, sess) {
@@ -1709,7 +1544,7 @@
     }
     if (loadError || !activeSetData) {
       var errPanel = el("div", "panel");
-      errPanel.appendChild(el("p", null, loadError || "左の「試験一覧」からトレーニングするセットを選んでください。"));
+      errPanel.appendChild(el("p", null, loadError || "一覧から解くセットを選んでください。"));
       var backBtn = el("button", "btn-primary", "試験一覧へ戻る");
       backBtn.type = "button";
       backBtn.addEventListener("click", function () { area = "sets"; syncUrl(); render(); });
@@ -1726,8 +1561,9 @@
     var topbar = el("div", "exam-topbar");
 
     var tLeft = el("div", "topbar-title");
-    var backList = el("button", "btn-secondary", "← 一覧");
-    backList.type = "button";
+    var backList = ui.iconButton("icon-button back-button", "left", "真題の一覧にもどる");
+    backList.appendChild(el("span", "back-label", "一覧にもどる"));
+    backList.setAttribute("data-back-sets", "");
     backList.addEventListener("click", function () {
       stopTimers();
       stopAllAudio();
@@ -1736,38 +1572,40 @@
       render();
     });
     tLeft.appendChild(backList);
-    tLeft.appendChild(el("span", activeMode === "mock" ? "badge sample" : "badge past", activeMode === "mock" ? "本番模試" : "練習モード"));
-    tLeft.appendChild(el("h2", null, setObj.titleJa));
+    var names = el("div", "exam-names");
+    names.appendChild(el("h2", null, setObj.titleJa));
+    tLeft.appendChild(names);
+    tLeft.appendChild(ui.settingsButton(openSheet));
     topbar.appendChild(tLeft);
 
     var tRight = el("div", "topbar-controls");
-    var statusSpan = el("span", "part-range");
+    var statusSpan = el("p", "exam-status");
     statusSpan.setAttribute("data-workspace-status", "");
-    tRight.appendChild(statusSpan);
+    names.appendChild(statusSpan);
 
     if (activeMode === "mock" && !sess.submitted) {
-      var timerBtn = el("button", sess.remainingSec <= 300 ? "timer-pill is-low" : "timer-pill", (mockPaused ? "⏸ 一時停止 " : "⏱ ") + window.HSK_EXAM.formatDurationClock(sess.remainingSec));
+      var timerBtn = el("button", sess.remainingSec <= 300 ? "timer-pill is-low" : "timer-pill", (mockPaused ? "一時停止 " : "残り ") + window.HSK_EXAM.formatDurationClock(sess.remainingSec));
       timerBtn.type = "button";
       timerBtn.setAttribute("data-mock-timer", "");
       timerBtn.addEventListener("click", function () {
         mockPaused = !mockPaused;
         if (mockPaused) stopAllAudio();
-        timerBtn.textContent = (mockPaused ? "⏸ 一時停止 " : "⏱ ") + window.HSK_EXAM.formatDurationClock(sess.remainingSec);
+        timerBtn.textContent = (mockPaused ? "一時停止 " : "残り ") + window.HSK_EXAM.formatDurationClock(sess.remainingSec);
       });
       tRight.appendChild(timerBtn);
 
-      var submitBtn = el("button", "btn-primary", "採点して結果を見る");
+      var submitBtn = el("button", "btn-primary", "採点する");
       submitBtn.type = "button";
       submitBtn.setAttribute("data-submit-mock", "");
       submitBtn.addEventListener("click", submitMockExam);
       tRight.appendChild(submitBtn);
     } else if (activeMode === "practice") {
-      var switchMock = el("button", "btn-secondary", "タイマー模試へ切替");
+      var switchMock = el("button", "btn-secondary", "本番と同じ時間で解く");
       switchMock.type = "button";
       switchMock.addEventListener("click", function () { openSet(setObj.id, "mock"); });
       tRight.appendChild(switchMock);
 
-      var resetPrac = el("button", "btn-ghost", "解答クリア");
+      var resetPrac = el("button", "btn-ghost", "解答を消す");
       resetPrac.type = "button";
       resetPrac.addEventListener("click", function () {
         progress.sessions[sessionKey(setObj.id, "practice")] = { responses: {}, checked: {}, flagged: {}, submitted: false, remainingSec: 0 };
@@ -1776,7 +1614,7 @@
       });
       tRight.appendChild(resetPrac);
     }
-    topbar.appendChild(tRight);
+    if (activeMode !== "practice" && tRight.firstChild) topbar.appendChild(tRight);
     sticky.appendChild(topbar);
     sticky.appendChild(renderAudioBar(setObj));
     wrap.appendChild(sticky);
@@ -1789,9 +1627,9 @@
     var secTabs = el("div", "section-tabs");
     secTabs.setAttribute("role", "group");
     secTabs.setAttribute("aria-label", "試験セクション");
-    var tabItems = [["all", "すべて（全" + setObj.totalQuestions + "問）"]].concat(
+    var tabItems = [["all", "すべて " + setObj.totalQuestions + "問"]].concat(
       setObj.sections.map(function (s) {
-        return [s.key, s.titleJa + "・" + s.titleZh + "（" + s.count + "問）"];
+        return [s.key, (SECTION_NAMES[s.key] || s.titleJa) + " " + s.count + "問"];
       })
     );
     tabItems.forEach(function (item) {
@@ -1812,10 +1650,14 @@
     sheet.open = qSheetOpen;
     sheet.addEventListener("toggle", function () { qSheetOpen = sheet.open; });
     var sheetSum = el("summary");
-    sheetSum.appendChild(el("span", null, "解答一覧・問題番号ジャンプ（1〜" + setObj.totalQuestions + "）"));
-    sheetSum.appendChild(el("span", "part-range", "クリックで開閉"));
+    sheetSum.appendChild(el("span", null, "問題番号からさがす"));
+    sheetSum.appendChild(ui.icon("down"));
     sheet.appendChild(sheetSum);
     sheet.appendChild(buildQuestionDots(setObj, sess));
+    if (activeMode === "practice") {
+      tRight.className = "exam-tools";
+      wrap.appendChild(tRight);
+    }
     wrap.appendChild(sheet);
 
     // Build Question Lookup by Number
@@ -1829,7 +1671,7 @@
         var pBlock = el("section", "part-block");
         var pHead = el("div", "part-head");
         var pTop = el("div", "part-head-top");
-        pTop.appendChild(el("h3", null, sec.titleJa + "（" + sec.titleZh + "）· " + pt.titleZh));
+        pTop.appendChild(el("h3", null, (SECTION_NAMES[sec.key] || sec.titleJa) + " · " + pt.titleZh));
         pTop.appendChild(el("span", "part-range", "第 " + pt.range[0] + "〜" + pt.range[1] + " 問"));
         pHead.appendChild(pTop);
         pHead.appendChild(el("p", "part-instr", pt.instructionJa));
@@ -1872,7 +1714,7 @@
     var hActs = el("div", "review-header-actions");
     var activeMeta = activeSetId ? setsById.get(activeSetId) : null;
     if (activeMeta) {
-      var backWork = el("button", "btn-aux-outline", "← 演習に戻る（" + activeMeta.code + "）");
+      var backWork = el("button", "btn-aux-outline", "演習に戻る（" + activeMeta.code + "）");
       backWork.type = "button";
       backWork.setAttribute("data-return-workspace", activeMeta.id);
       backWork.addEventListener("click", function () { openSet(activeMeta.id, activeMode); });
@@ -1965,19 +1807,16 @@
   function render() {
     document.body.classList.toggle("hide-pinyin", !prefs.showPinyin);
     app.textContent = "";
-    app.appendChild(renderMasthead());
-
-    var layout = el("div", "exam-layout");
-    layout.appendChild(renderSidebar());
-
-    var content = el("div", "exam-content");
+    app.className = "app is-exam is-" + area;
+    if (area !== "workspace") app.appendChild(renderTopbar());
+    app.appendChild(renderSettings());
+    var content = el("main", "exam-content");
     if (area === "workspace") content.appendChild(renderWorkspaceView());
     else if (area === "review") content.appendChild(renderReviewView());
     else content.appendChild(renderSetsView());
-
-    layout.appendChild(content);
-    app.appendChild(layout);
-    app.appendChild(renderSecondaryGames());
+    app.appendChild(content);
+    ui.measure(app);
+    if (settingsOpen) openSheet();
   }
 
   // Expose automation/test API matching window.HSK_PAGE pattern
@@ -2010,6 +1849,7 @@
   });
 
   window.addEventListener("pagehide", saveProgress);
+  window.addEventListener("resize", function () { ui.measure(app); });
 
   if (area === "workspace" && activeSetId && setsById.has(activeSetId)) {
     openSet(activeSetId, activeMode);
