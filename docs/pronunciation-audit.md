@@ -36,7 +36,9 @@ Readings: 抢劫 qiǎngjié, 兴高采烈 xìnggāocǎiliè, 拽 zhuài, 扛 ká
 下载 xiàzài, 啦 la, 管子 guǎnzi, 播种 bōzhǒng, 哄 hǒng. Japanese meanings of 31
 words were corrected at the same time (for example 有, 会, 困, 质量, 指示). All
 39 words are kept in `tools/pronunciation-overrides.json`. No recording was
-changed: the clips of 拽 and 扛 still say yè and gāng and need to be recorded again.
+changed: the clips of the 10 words with a new reading were made from the old
+pinyin and need to be recorded again. Until then `data/audio-release.json` keeps
+the old readings and `tools/audit_voice_release.py` reports the mismatch.
 
 ## Original generated clips (historical)
 
