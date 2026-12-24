@@ -30,6 +30,14 @@ The reviewed fields are also kept in `tools/pronunciation-overrides.json`.
 `node tools/build_vocab.js` reapplies this file after importing the original
 workbook data, so rebuilding does not lose corrections or pronunciation paths.
 
+## Corrections approved by the teacher (2026-12-24)
+
+Readings: 抢劫 qiǎngjié, 兴高采烈 xìnggāocǎiliè, 拽 zhuài, 扛 káng, 泄露 xièlòu,
+下载 xiàzài, 啦 la, 管子 guǎnzi, 播种 bōzhǒng, 哄 hǒng. Japanese meanings of 31
+words were corrected at the same time (for example 有, 会, 困, 质量, 指示). All
+39 words are kept in `tools/pronunciation-overrides.json`. No recording was
+changed: the clips of 拽 and 扛 still say yè and gāng and need to be recorded again.
+
 ## Original generated clips (historical)
 
 The 14 `audio/NN/entry-ID.mp3` clips are **synthetic speech**, generated locally
